@@ -36,6 +36,12 @@ func TestCommands(t *testing.T) {
 			t.Error(args)
 		}
 	}
+	if err := os.MkdirAll(filepath.Join(dir, "test", "incomplete.ready"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if run([]string{"health", "test"}) == 0 {
+		t.Error("invalid stage reported as healthy")
+	}
 	t.Setenv("PATH", dir)
 	if run([]string{"run", "test"}) == 0 {
 		t.Fatal("missing consul")

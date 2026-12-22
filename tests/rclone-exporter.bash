@@ -47,7 +47,8 @@ case "$command" in
         ;;
     lsjson)
         root="$(map_path "$1")"
-        find "$root" -type f -name manifest.json -printf '%P\n' | jq -Rn '[inputs | {Path:.}]'
+        find "$root" -mindepth 2 -maxdepth 2 -type f -name manifest.json -printf '%P\n' | jq -Rn '[inputs | {Path:.}]'
+        [[ ! -e $TEST_REMOTE/fail-listing ]] || exit 5
         ;;
     cat) cat "$(map_path "$1")" ;;
     lsd) exit 0 ;;
@@ -73,6 +74,43 @@ run_exporter publish "$TMP/stage"
 [[ "$(paste -sd, "$TMP/log")" == payload,manifest ]] || { echo "manifest was not uploaded last" >&2; exit 1; }
 [[ "$(run_exporter latest-epoch)" == 1785683663 ]] || { echo "latest epoch mismatch" >&2; exit 1; }
 [[ "$(run_exporter next-serial 2026-08-02)" == 7 ]] || { echo "serial mismatch" >&2; exit 1; }
+
+# A missing acknowledgement can be retried without rewriting committed objects.
+backup="$TMP/remote/bucket/basebackups/2026-08-02-006-axon"
+: >"$TMP/log"
+run_exporter publish "$TMP/stage"
+cp -r "$TMP/stage" "$TMP/replacement"
+echo replacement >"$TMP/replacement/payload/base.tar.gz"
+echo different >"$TMP/replacement/checksums.sha256"
+if run_exporter publish "$TMP/replacement" 2>"$TMP/err"; then exit 1; fi
+grep -q 'committed payload differs' "$TMP/err"
+echo '{"backup_name":"2026-08-02-006-axon","created_epoch":2}' >"$TMP/replacement/manifest.json"
+if run_exporter publish "$TMP/replacement" 2>"$TMP/err"; then exit 1; fi
+grep -q 'already committed' "$TMP/err"
+diff -r "$TMP/stage" "$backup"
+[[ ! -s "$TMP/log" ]]
+
+for serial in 008 009 010; do
+    name="2026-09-10-$serial-axon"
+    mkdir "$TMP/remote/bucket/basebackups/$name"
+    printf '{"backup_name":"%s","created_epoch":1}\n' "$name" >"$TMP/remote/bucket/basebackups/$name/manifest.json"
+    [[ "$(run_exporter next-serial 2026-09-10)" == "$((10#$serial + 1))" ]]
+done
+
+touch "$TMP/remote/fail-listing"
+for verb in latest-epoch next-serial retain publish; do
+    arg=2026-09-10
+    if [[ $verb == publish ]]; then arg="$TMP/stage"; fi
+    status=0
+    run_exporter "$verb" "$arg" >"$TMP/out" 2>"$TMP/err" || status=$?
+    [[ $status == 1 && ! -s $TMP/log && ! -s $TMP/out ]]
+done
+rm "$TMP/remote/fail-listing"
+# A manifest must never direct retention to another backup's directory.
+echo '{"backup_name":"2026-08-02-006-axon","created_epoch":1}' >"$TMP/remote/bucket/basebackups/$name/manifest.json"
+if run_exporter retain 2>"$TMP/err"; then exit 1; fi
+[[ ! -s $TMP/log ]]
+printf '{"backup_name":"%s","created_epoch":1}\n' "$name" >"$TMP/remote/bucket/basebackups/$name/manifest.json"
 
 mkdir -p "$TMP/archive-stage"
 printf 'bundled backup\n' >"$TMP/archive-stage/backup.zip"

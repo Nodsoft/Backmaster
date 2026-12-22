@@ -38,6 +38,22 @@ service-environment plugin settings to their policy or credential files.
 Direct driver and exporter calls preserve their streams, including diagnostics.
 Do not pass credentials in arguments. The runner is not a sandbox.
 
+## Handling a blocked retry
+
+Both packaged cores check a pending stage before publication. Leave the stage
+in place on an integrity error. Compare its manifest with the instance and
+driver, check the file list and checksums, and investigate unexpected files.
+Go health checks reject invalid stage metadata. Full payload verification
+runs during resume because it reads the entire backup.
+
+The bundled exporters refuse to replace a committed backup. A retry must
+match the remote manifest and, for files backups, the checksum list. AzCopy
+can then finish its catalogue update without rewriting backup data. If a
+forced daily run reused an existing name, preserve both copies and confirm
+which one can be restored before moving the conflicting local stage aside.
+Use daily-serial when more than one backup can run each day. Changing naming
+policy leaves the name of an already sealed stage intact.
+
 ## Canary one instance
 
 Pause scheduling for the instance on all participating nodes and wait for

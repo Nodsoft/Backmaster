@@ -34,6 +34,25 @@ func TestManifest(t *testing.T) {
 		}
 	}
 }
+func TestAmbiguousMetadata(t *testing.T) {
+	// jq in the v1 exporters reads exact field names. Go's struct decoder
+	// also accepts case-insensitive matches and merges repeated objects.
+	for _, data := range []string{
+		`{"BACKUP_NAME":"x"}`,
+		`{"backup_name":"one","Backup_Name":"two"}`,
+		`{"backup_name":"one","backup_name":"two"}`,
+		`{"backup_name":"one","artifact":{"layout":"files","LAYOUT":"files"}}`,
+		`{"backup_name":"one","artifact":{"layout":"files"},"artifact":{}}`,
+	} {
+		if _, err := Read([]byte(data)); err == nil {
+			t.Errorf("ambiguous manifest accepted: %s", data)
+		}
+	}
+	if _, err := Read([]byte(`{"backup_name":"one","future_field":{"extra":1},"artifact":{"layout":"files","extra":true}}`)); err != nil {
+		t.Fatal("additive metadata", err)
+	}
+}
+
 func FuzzManifest(f *testing.F) {
 	f.Add([]byte(`{"backup_name":"x"}`))
 	f.Fuzz(func(t *testing.T, b []byte) {

@@ -15,3 +15,16 @@ func TestLog(t *testing.T) {
 		t.Fatal(b.String())
 	}
 }
+
+func TestRedactDiagnostics(t *testing.T) {
+	for _, line := range []string{
+		`PGPASSWORD='first hidden part'`, `password="first hidden part"`,
+		`Authorization: Bearer hidden`, `Authorization: Basic hidden`,
+		`{"access_token":"hidden"}`, `token = hidden`, `--password hidden`,
+		`https://example.test/backup?sig=hidden`, `AccountKey=hidden`,
+	} {
+		if got := Redact("failed " + line); strings.Contains(got, "hidden") || !strings.HasPrefix(got, "failed ") {
+			t.Errorf("incomplete redaction for %q: %q", line, got)
+		}
+	}
+}

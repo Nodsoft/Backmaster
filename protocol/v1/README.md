@@ -95,5 +95,9 @@ Retention failure leaves the backup committed.
 The next locked run prioritizes a pending ready stage even with `--force`.
 That flag only bypasses the remote freshness check. Never prepare a second
 payload during a retry. Abandoned partial directories are for investigation.
+The packaged cores reject empty payload trees, unexpected top-level files
+and damaged pending stages. The bundled exporters compare a committed
+manifest and the files layout's checksum list before acknowledging a retry.
+They never replace a different backup sharing the same name.
 Use `bash tests/recovery/run.bash` with `BACKMASTER_BIN` and `OTHER_BIN` to
 exercise upgrade or rollback across implementations.

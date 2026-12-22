@@ -345,8 +345,15 @@ TEST_UPLOAD_FAILURE='catalogue/*' expect_failure 1 'catalogue publication failed
 [[ "$(run_exporter latest-epoch)" == "$new_epoch" ]]
 [[ -s "$TEST_REMOTE_OVERRIDE/basebackups/retry-backup/manifest.json" ]]
 export TEST_UNREADABLE="basebackups/$old_name/*"
+: >"$temporary/log"
 run_exporter publish "$temporary/retry-stage" >/dev/null
 run_exporter publish "$temporary/retry-stage" >/dev/null # Idempotent retry.
+echo different >"$temporary/retry-stage/checksums.sha256"
+expect_failure 1 'committed payload differs' run_exporter publish "$temporary/retry-stage"
+if grep -q '^PUT .*/basebackups/' "$temporary/log"; then
+    echo "retry overwrote a committed backup" >&2
+    exit 1
+fi
 [[ "$(run_exporter latest-epoch)" == "$retry_epoch" ]]
 jq '.created_epoch+=1' "$temporary/retry-stage/manifest.json" >"$temporary/changed-manifest"
 cp "$temporary/changed-manifest" "$temporary/retry-stage/manifest.json"
@@ -427,6 +434,10 @@ cp "$ready/manifest.json" "$temporary/pending.json"
 cmp "$temporary/pending.json" "$temporary/core/remote/basebackups/$name/manifest.json"
 sed -i '/^TEST_UPLOAD_FAILURE=/d' "$temporary/core/exporter.env"
 core=${OTHER_BIN:-$core}
+mv "$ready/payload/dump" "$temporary/saved-dump"
+expect_failure 1 'stage_integrity_failed' run_core --force
+[[ -d $ready && ! -e $temporary/core/remote/catalogue/$epoch/$name.json ]]
+mv "$temporary/saved-dump" "$ready/payload/dump"
 run_core --force >/dev/null
 [[ ! -e "$ready" && "$(wc -l <"$temporary/core/driver-calls")" == 1 ]]
 cmp "$temporary/pending.json" "$temporary/core/remote/catalogue/$epoch/$name.json"

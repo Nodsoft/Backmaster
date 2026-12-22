@@ -115,7 +115,7 @@ func dispatch(r cli.Request, c *config.Instance, log observability.Log) error {
 	if r.Command != "run" {
 		if r.Command == "health" {
 			if pending, e := stages.Inspect(); e != nil {
-				log.Error(e)
+				return fmt.Errorf("pending_stage_invalid: %w", e)
 			} else if pending.Path != "" {
 				age := int64(0)
 				if st, e := os.Stat(pending.Path); e == nil {

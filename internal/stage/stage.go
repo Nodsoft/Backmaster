@@ -31,11 +31,11 @@ type Store struct {
 // Pending validates the sealed stage without changing its manifest. A failed
 // directory scan must never be treated as permission to start a new backup.
 func (s Store) Pending(ctx context.Context) (Ready, error) {
-	r, err := s.Inspect()
+	r, artifact, err := s.inspect()
 	if err != nil || r.Path == "" {
 		return r, err
 	}
-	if err = verify(ctx, r); err != nil {
+	if err = verify(ctx, r, artifact); err != nil {
 		return Ready{}, fmt.Errorf("stage_integrity_failed path=%s: %w", r.Path, err)
 	}
 	return r, nil
@@ -43,12 +43,18 @@ func (s Store) Pending(ctx context.Context) (Ready, error) {
 
 // Inspect reads only metadata, keeping health checks independent of backup size.
 func (s Store) Inspect() (Ready, error) {
+	r, _, err := s.inspect()
+	return r, err
+}
+
+func (s Store) inspect() (Ready, manifest.Artifact, error) {
+	var empty manifest.Artifact
 	entries, e := os.ReadDir(s.Parent)
 	if errors.Is(e, fs.ErrNotExist) {
-		return Ready{}, nil
+		return Ready{}, empty, nil
 	}
 	if e != nil {
-		return Ready{}, e
+		return Ready{}, empty, e
 	}
 	for _, entry := range entries {
 		if !strings.HasSuffix(entry.Name(), ".ready") {
@@ -56,34 +62,52 @@ func (s Store) Inspect() (Ready, error) {
 		}
 		dir := filepath.Join(s.Parent, entry.Name())
 		if !entry.IsDir() {
-			return Ready{}, fmt.Errorf("invalid_stage path=%s", dir)
+			return Ready{}, empty, fmt.Errorf("invalid_stage path=%s", dir)
 		}
 		path := filepath.Join(dir, "manifest.json")
 		st, e := os.Lstat(path)
 		if e != nil || !st.Mode().IsRegular() || st.Size() > 1<<20 {
-			return Ready{}, fmt.Errorf("invalid_stage_manifest path=%s", dir)
+			return Ready{}, empty, fmt.Errorf("invalid_stage_manifest path=%s", dir)
 		}
 		data, e := os.ReadFile(path)
 		if e != nil {
-			return Ready{}, e
+			return Ready{}, empty, e
 		}
 		m, e := manifest.Read(data)
-		if e != nil || m.Name+".ready" != entry.Name() || m.Instance != "" && m.Instance != s.Instance {
-			return Ready{}, fmt.Errorf("invalid_stage_manifest path=%s", dir)
+		if e != nil || m.Name+".ready" != entry.Name() ||
+			(m.Instance != "" && m.Instance != s.Instance) || (m.Driver != "" && m.Driver != s.Driver) {
+			return Ready{}, empty, fmt.Errorf("invalid_stage_manifest path=%s", dir)
 		}
 		required := []string{"payload", "checksums.sha256"}
 		if m.Artifact.Layout == "archive" {
 			required = []string{m.Artifact.File}
 		}
-		for _, p := range required {
-			st, e := os.Lstat(filepath.Join(dir, p))
-			if e != nil || p == "payload" && !st.IsDir() || p != "payload" && !st.Mode().IsRegular() {
-				return Ready{}, fmt.Errorf("invalid_stage_file path=%s", p)
-			}
+		if e := checkEntries(dir, append(required, "manifest.json")...); e != nil {
+			return Ready{}, empty, e
 		}
-		return Ready{Name: m.Name, Path: dir}, nil
+		return Ready{Name: m.Name, Path: dir}, m.Artifact, nil
 	}
-	return Ready{}, nil
+	return Ready{}, empty, nil
+}
+
+// V1 exporters copy the whole directory. A driver side file must never
+// become an unverified remote object or collide with a core output.
+func checkEntries(dir string, names ...string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	if len(entries) != len(names) {
+		return fmt.Errorf("unexpected_stage_contents path=%s", dir)
+	}
+	for _, name := range names {
+		st, err := os.Lstat(filepath.Join(dir, name))
+		if err != nil || (name == "payload" && !st.IsDir()) ||
+			(name != "payload" && (!st.Mode().IsRegular() || st.Size() == 0)) {
+			return fmt.Errorf("invalid_stage_file path=%s", name)
+		}
+	}
+	return nil
 }
 
 func (s Store) Create(ctx context.Context, name string, prepare func(string) error) (Ready, error) {
@@ -101,7 +125,10 @@ func (s Store) Create(ctx context.Context, name string, prepare func(string) err
 		return Ready{}, e
 	}
 	if e = prepare(payload); e != nil {
-		return Ready{}, fmt.Errorf("driver_prepare_failed: %v", e)
+		return Ready{}, fmt.Errorf("driver_prepare_failed: %w", e)
+	}
+	if e = checkEntries(tmp, "payload"); e != nil {
+		return Ready{}, e
 	}
 	if e = checksums(ctx, tmp); e != nil {
 		return Ready{}, e
@@ -140,21 +167,13 @@ func (s Store) Remove(r Ready) error {
 	return os.RemoveAll(parent)
 }
 
-func verify(ctx context.Context, r Ready) error {
-	data, e := os.ReadFile(filepath.Join(r.Path, "manifest.json"))
-	if e != nil {
-		return e
-	}
-	m, e := manifest.Read(data)
-	if e != nil {
-		return e
-	}
-	if m.Artifact.Layout == "archive" {
-		h, e := archive.Digest(ctx, filepath.Join(r.Path, m.Artifact.File))
+func verify(ctx context.Context, r Ready, artifact manifest.Artifact) error {
+	if artifact.Layout == "archive" {
+		h, e := archive.Digest(ctx, filepath.Join(r.Path, artifact.File))
 		if e != nil {
 			return e
 		}
-		if h != m.Artifact.SHA256 {
+		if h != artifact.SHA256 {
 			return errors.New("archive checksum mismatch")
 		}
 		return nil
@@ -169,6 +188,9 @@ func verify(ctx context.Context, r Ready) error {
 	remaining := map[string]bool{}
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if remaining[sc.Text()] {
 			return errors.New("duplicate checksum")
 		}
@@ -210,7 +232,7 @@ func records(ctx context.Context, dir string, emit func(string) error) error {
 			return err
 		}
 		if d.IsDir() {
-			return nil
+			return ctx.Err()
 		}
 		if !d.Type().IsRegular() {
 			return fmt.Errorf("unsupported payload entry %s", path)
@@ -224,6 +246,9 @@ func records(ctx context.Context, dir string, emit func(string) error) error {
 	})
 	if err != nil {
 		return err
+	}
+	if len(names) == 0 {
+		return errors.New("empty backup payload")
 	}
 	sort.Strings(names)
 

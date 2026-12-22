@@ -215,6 +215,18 @@ EOF
     [[ ! -e $tmp/remote/basebackups/$pending/manifest.json ]]
     # Any second preparation would capture the extra record.
     sql -d application -c "INSERT INTO widgets VALUES(99,'post-seal')"
+    # A damaged stage must survive a rollback without a remote commit.
+    local file
+    file=$(find "${ready[0]}/payload" -type f -print -quit)
+    mv "$file" "$tmp/held-back"
+    if "$OTHER_BIN" run test --force >"$tmp/corrupt.log" 2>&1; then
+        echo 'A damaged stage was committed' >&2
+        return 1
+    fi
+    grep -q 'stage_integrity_failed' "$tmp/corrupt.log"
+    [[ ! -e $tmp/remote/basebackups/$pending/manifest.json ]]
+    cmp "$tmp/sealed.json" "${ready[0]}/manifest.json"
+    mv "$tmp/held-back" "$file"
     "$OTHER_BIN" run test --force >"$tmp/run.log"
     grep -q 'action=export_resume' "$tmp/run.log"
     if grep -q 'action=prepare_start' "$tmp/run.log"; then return 1; fi

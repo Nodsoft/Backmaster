@@ -3,13 +3,60 @@ package stage
 import (
 	"context"
 	"errors"
-	"github.com/Nodsoft/Backmaster/internal/archive"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/Nodsoft/Backmaster/internal/archive"
 )
+
+func TestStageBoundary(t *testing.T) {
+	ctx := context.Background()
+	s := Store{Parent: t.TempDir(), Instance: "test", Driver: "fake", Node: "one", Now: time.Now, Archiver: archive.Builder{Format: "files"}}
+	write := func(dir string) error {
+		return os.WriteFile(filepath.Join(dir, "data"), []byte("original"), 0600)
+	}
+	for _, format := range []string{"files", "tar.gz"} {
+		s.Archiver = archive.Builder{Format: format, Level: 1}
+		t.Run(format, func(t *testing.T) {
+			s.Parent = t.TempDir()
+			if _, err := s.Create(ctx, "empty", func(string) error { return nil }); err == nil {
+				t.Error("sealed a payload without files")
+			}
+			if _, err := s.Create(ctx, "extra", func(dir string) error {
+				if err := write(dir); err != nil {
+					return err
+				}
+				return os.WriteFile(filepath.Join(dir, "..", "driver.log"), []byte("private"), 0600)
+			}); err == nil {
+				t.Error("sealed a stage with an untracked file")
+			}
+			if t.Failed() {
+				return
+			}
+			ready, err := s.Create(ctx, "original", write)
+			if err != nil {
+				t.Fatal(err)
+			}
+			other := s
+			other.Driver = "other"
+			if _, err := other.Pending(ctx); err == nil {
+				t.Error("accepted a stage for another driver")
+			}
+			if err := os.WriteFile(filepath.Join(ready.Path, ".extra"), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.Pending(ctx); err == nil {
+				t.Error("allowed unverified files to reach the exporter")
+			}
+			if _, err := os.Stat(ready.Path); err != nil {
+				t.Fatal("damaged stage was removed", err)
+			}
+		})
+	}
+}
 
 func TestStore(t *testing.T) {
 	ctx := context.Background()

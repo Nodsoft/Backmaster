@@ -255,6 +255,15 @@ publish() (
         jq -e -s 'length == 2 and .[0] == .[1]' \
             "$stage/manifest.json" "$temporary/manifest.json" >/dev/null || \
             die "backup name already committed with a different manifest: $name"
+        if [[ "$layout" == files ]]; then
+            download_manifest "basebackups/$name/checksums.sha256" "$temporary/checksums.sha256" || exit 1
+            cmp -s "$stage/checksums.sha256" "$temporary/checksums.sha256" || \
+                die "committed payload differs: $name"
+        fi
+        # Only the online catalogue may be missing after a committed upload.
+        azcopy_upload "$stage/manifest.json" "catalogue/$epoch/$name.json" || \
+            die "catalogue publication failed: $name; ready stage must be retried"
+        exit 0
     fi
 
     while IFS= read -r -d '' source; do

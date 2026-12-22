@@ -51,6 +51,22 @@ for failure in before-upload after-upload after-commit; do
         esac
         rm "$tmp/$failure"
         core=$consumer
+        if [[ $failure == before-upload ]]; then
+            if [[ $format == files ]]; then
+                damaged='payload/a space'
+            else
+                damaged=backup.tar.zst
+            fi
+            printf 'bad data' >>"${ready[0]}/$damaged"
+            expect_status 1 run test --force
+            expect_calls lock
+            [[ -d ${ready[0]} && ! -e $tmp/remote ]]
+            cp "$tmp/sealed/$damaged" "${ready[0]}/$damaged"
+            touch "${ready[0]}/untracked"
+            expect_status 1 run test --force
+            expect_calls lock
+            rm "${ready[0]}/untracked"
+        fi
         expect_status 0 run test --force
         expect_calls lock 'exporter publish' 'exporter retain'
         [[ ! -e ${ready[0]} ]]
