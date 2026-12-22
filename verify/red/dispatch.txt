@@ -1,0 +1,6 @@
+no instance files
+--- FAIL: TestCommands (0.00s)
+    main_test.go:24: empty config root
+FAIL
+FAIL	github.com/Nodsoft/Backmaster/cmd/backmaster	0.005s
+FAIL

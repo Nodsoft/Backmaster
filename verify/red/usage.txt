@@ -1,0 +1,20 @@
+--- FAIL: TestParse (0.00s)
+panic: runtime error: index out of range [2] with length 2 [recovered, repanicked]
+
+goroutine 33 [running]:
+testing.tRunner.func1.2({0x3d5ae0, 0x4c7d038ac000})
+	/var/tmp/bm-test-1fd433b611bb/go/src/testing/testing.go:2125 +0x1a0
+testing.tRunner.func1()
+	/var/tmp/bm-test-1fd433b611bb/go/src/testing/testing.go:2128 +0x2c8
+panic({0x3d5ae0?, 0x4c7d038ac000?})
+	/var/tmp/bm-test-1fd433b611bb/go/src/runtime/panic.go:859 +0x120
+github.com/Nodsoft/Backmaster/internal/cli.Parse({0x4c7d0389e0a0?, 0xf?, 0x0?})
+	/var/tmp/bm-test-1fd433b611bb/check.XrZcmZxb/internal/cli/cli.go:41 +0x558
+github.com/Nodsoft/Backmaster/internal/cli.TestParse(0x4c7d03896248)
+	/var/tmp/bm-test-1fd433b611bb/check.XrZcmZxb/internal/cli/cli_test.go:25 +0x364
+testing.tRunner(0x4c7d03896248, 0x3e4ad0)
+	/var/tmp/bm-test-1fd433b611bb/go/src/testing/testing.go:2195 +0xc4
+created by testing.(*T).Run in goroutine 1
+	/var/tmp/bm-test-1fd433b611bb/go/src/testing/testing.go:2260 +0x3b8
+FAIL	github.com/Nodsoft/Backmaster/internal/cli	0.005s
+FAIL

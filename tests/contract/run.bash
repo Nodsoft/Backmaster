@@ -61,6 +61,14 @@ cmp <(printf '%s\0' "${args[@]}") "$tmp/out"
 # incompatible fixture through Bash.
 expect_status 0 --help
 if grep -q 'check-config' "$tmp/out"; then
+    # Both executables must be accessible before even a direct command runs.
+    if ((EUID != 0)); then
+        chmod 641 "$tmp/install/exporters/fake/exporter"
+        expect_status 1 check-config test
+        expect_status 1 driver test '%s' should-not-run
+        [[ ! -s $tmp/out ]]
+        chmod 755 "$tmp/install/exporters/fake/exporter"
+    fi
     expect_status 0 check-config test
     expect_status 0 check-config --all
     printf '%s\n' "TOKEN=\$(touch \"$tmp/sentinel\") # VALUE_MUST_NOT_LEAK" >>"$config"

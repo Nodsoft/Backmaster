@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -111,7 +112,10 @@ func Load(root, install, id string) (*Instance, error) {
 		k := strings.ToUpper(p)
 		exe := filepath.Join(install, p+"s", m[k], p)
 		info, e := os.Stat(exe)
-		if e != nil || !info.Mode().IsRegular() || info.Mode()&0111 == 0 {
+		// Check executable access for the invoking service account, including
+		// group membership and ACLs. An unrelated user's execute bit is insufficient.
+		_, accessErr := exec.LookPath(exe)
+		if e != nil || !info.Mode().IsRegular() || accessErr != nil {
 			return nil, fmt.Errorf("missing_%s path=%s", p, exe)
 		}
 		m[k+"_EXEC"] = exe

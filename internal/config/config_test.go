@@ -77,6 +77,15 @@ func TestInstance(t *testing.T) {
 			t.Error(bad)
 		}
 	}
+	if os.Geteuid() != 0 {
+		// Other users may execute, but the owner (this test process) cannot.
+		if err := os.Chmod(filepath.Join(dir, "exporters/store/exporter"), 0641); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := load(""); err == nil {
+			t.Fatal("inaccessible exporter passed validation")
+		}
+	}
 	if _, e = Load(dir, dir, "../test"); e == nil {
 		t.Error("traversal")
 	}

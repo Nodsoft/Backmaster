@@ -1,0 +1,5 @@
+--- FAIL: TestLock (0.00s)
+    lock_test.go:12: lock contract
+FAIL
+FAIL	github.com/Nodsoft/Backmaster/internal/lock	0.002s
+FAIL

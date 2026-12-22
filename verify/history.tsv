@@ -1,0 +1,27 @@
+ts	id	event	commit	hash	note	result
+2026-12-22T16:46:27Z	literal	add	no-commit	5882beb52477bd40	Instance assignments reject executable substitutions.	unchecked
+2026-12-22T16:46:28Z	usage	add	no-commit	d2d025c0421c72c0	Missing plugin verbs fail usage validation.	unchecked
+2026-12-22T16:46:28Z	dispatch	add	no-commit	5127b4f058ffb37d	Configuration errors return a failing status.	unchecked
+2026-12-22T16:46:29Z	lock	add	no-commit	20f8a2953e8f125d	The Consul child runs without shell interpretation.	unchecked
+2026-12-22T16:46:31Z	client	add	no-commit	724ded03cb21c866	Only status three represents an empty catalogue.	unchecked
+2026-12-22T16:46:32Z	layout	add	no-commit	57ba84591d5e266d	Schema 2 requires its producer and timestamp.	unchecked
+2026-12-22T16:46:32Z	digest	add	no-commit	4e18e03d6730e5dd	Archive metadata carries the actual SHA256 digest.	unchecked
+2026-12-22T16:46:33Z	integrity	add	no-commit	0aec8ab437b47bad	Corrupted payloads cannot be republished.	unchecked
+2026-12-22T16:46:33Z	secrets	add	no-commit	1bc7b1b0907caac6	Logs redact credential-bearing URLs and secret fields.	unchecked
+2026-12-22T16:46:34Z	freshness	add	no-commit	4057947d64b907b1	The exact age limit is stale.	unchecked
+2026-12-22T16:46:34Z	recovery	add	no-commit	3dd8afae15e3d684	After transient failures clear the next locked retry publishes the original stage before retention.	unchecked
+2026-12-22T16:46:34Z	literal	run	no-commit	5882beb52477bd40	exit 0, 0.4 s	holds
+2026-12-22T16:46:35Z	usage	run	no-commit	d2d025c0421c72c0	exit 0, 0.3 s	holds
+2026-12-22T16:46:35Z	dispatch	run	no-commit	5127b4f058ffb37d	exit 0, 0.3 s	holds
+2026-12-22T16:46:35Z	lock	run	no-commit	20f8a2953e8f125d	exit 0, 0.3 s	holds
+2026-12-22T16:46:36Z	client	run	no-commit	724ded03cb21c866	exit 0, 1.5 s	holds
+2026-12-22T16:46:37Z	layout	run	no-commit	57ba84591d5e266d	exit 0, 0.3 s	holds
+2026-12-22T16:46:38Z	digest	run	no-commit	4e18e03d6730e5dd	exit 0, 0.4 s	holds
+2026-12-22T16:46:38Z	integrity	run	no-commit	0aec8ab437b47bad	exit 0, 0.4 s	holds
+2026-12-22T16:46:38Z	secrets	run	no-commit	1bc7b1b0907caac6	exit 0, 0.3 s	holds
+2026-12-22T16:46:39Z	freshness	run	no-commit	4057947d64b907b1	exit 0, 0.1 s	holds
+2026-12-22T16:46:39Z	recovery	run	no-commit	3dd8afae15e3d684	exit 0, 0.2 s	holds
+2026-12-22T16:57:40Z	literal	run	no-commit	b47ba4de7b58f3e3	exit 0, 0.8 s	holds
+2026-12-22T16:57:41Z	literal	sync	no-commit	b47ba4de7b58f3e3	Reviewed effective access and the Consul environment, exercised the new checks and existing failure cases.	holds
+2026-12-22T16:57:41Z	client	run	no-commit	42b51a3ceeee2ec1	exit 0, 1.8 s	holds
+2026-12-22T16:57:43Z	client	sync	no-commit	42b51a3ceeee2ec1	Reviewed effective access and the Consul environment, exercised the new checks and existing failure cases.	holds

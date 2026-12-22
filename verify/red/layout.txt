@@ -1,0 +1,5 @@
+--- FAIL: TestManifest (0.00s)
+    manifest_test.go:33: {"backup_name":"x","schema":2}
+FAIL
+FAIL	github.com/Nodsoft/Backmaster/internal/manifest	0.005s
+FAIL

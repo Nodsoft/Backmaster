@@ -11,6 +11,7 @@ import (
 	"github.com/Nodsoft/Backmaster/internal/policy"
 	"io"
 	"os/exec"
+	"strings"
 	"time"
 )
 
@@ -25,7 +26,16 @@ func (p Client) Command(driver bool, name string, args ...string) *exec.Cmd {
 		file = "DRIVER_EXEC"
 	}
 	cmd := exec.Command(p.Config.Env[file], args...)
-	cmd.Env = Environment(p.Config.Env)
+	// The lock client receives Consul authentication. V1 plugins need only
+	// the resolved lock policy, even when the instance contains credentials.
+	env := make(map[string]string, len(p.Config.Env))
+	for k, v := range p.Config.Env {
+		if strings.HasPrefix(k, "CONSUL_") && k != "CONSUL_LOCK_KEY" && k != "CONSUL_LOCK_TIMEOUT" {
+			continue
+		}
+		env[k] = v
+	}
+	cmd.Env = Environment(env)
 	if name != "" {
 		cmd.Env = append(cmd.Env, "BACKUP_NAME="+name)
 	}

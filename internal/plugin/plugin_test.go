@@ -17,7 +17,7 @@ func TestClient(t *testing.T) {
 	t.Setenv("UNRELATED_SECRET", "hidden")
 	path := filepath.Join(t.TempDir(), "plugin")
 	var log, stdout strings.Builder
-	c := Client{Config: &config.Instance{Env: map[string]string{"DRIVER_EXEC": path, "EXPORTER_EXEC": path, "DRIVER_CONFIG": "/driver"}}, Log: observability.Log{Out: &stdout, Err: &log}}
+	c := Client{Config: &config.Instance{Env: map[string]string{"DRIVER_EXEC": path, "EXPORTER_EXEC": path, "DRIVER_CONFIG": "/driver", "CONSUL_HTTP_TOKEN": "hidden", "CONSUL_LOCK_KEY": "service/test"}}, Log: observability.Log{Out: &stdout, Err: &log}}
 	script := func(body string) {
 		t.Helper()
 		if err := os.WriteFile(path, []byte("#!/bin/sh\nset -eu\n"+body+"\n"), 0700); err != nil {
@@ -27,6 +27,8 @@ func TestClient(t *testing.T) {
 	ctx := context.Background()
 	script(`test -z "${UNRELATED_SECRET-}"
  test "$DRIVER_CONFIG" = /driver
+ test -z "${CONSUL_HTTP_TOKEN-}"
+ test "$CONSUL_LOCK_KEY" = service/test
  echo TOKEN=hidden >&2
  case $1 in
  latest-epoch) echo 123;;
