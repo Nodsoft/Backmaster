@@ -118,8 +118,29 @@ sudo apt-get install --allow-downgrades \
 Include any other installed exporter or driver at that same version. Before
 downgrading to a package without the compatibility path, switch the overrides
 back to /usr/bin/backmaster. Do not purge packages or delete configuration,
-stages or remote objects. Verify version, connectivity, a locked resume,
-health and an [isolated PostgreSQL restore](postgres-restore.md) before
-resuming timers. If the manifest is present but
+stages or remote objects.
+
+### Verify the active core
+
+Both cores print the same package version. After reloading systemd, check the
+effective service commands and the default used by absolute WAL hooks.
+
+```bash
+systemctl show -p ExecStart backmaster@production-postgres.service
+systemctl show -p ExecStart backmaster-health@production-postgres.service
+readlink -f /usr/bin/backmaster
+```
+
+During a service-only rollback both units should invoke
+`/usr/lib/backmaster/compat/backmaster-bash`. The package default still
+controls WAL hooks that call `/usr/bin/backmaster`. In a dual-core package,
+`readlink` prints `/usr/lib/backmaster/compat/backmaster-bash` for the Bash
+default and `/usr/bin/backmaster` for the Go default. Older Bash-only packages
+also install a regular file at `/usr/bin/backmaster`. Check the package
+version against the saved package set when reverting to one of those.
+
+Verify connectivity, a locked resume, health and an
+[isolated PostgreSQL restore](postgres-restore.md) before resuming timers.
+If the manifest is present but
 publication was interrupted, preserve the original ready stage and investigate
 before retrying. AzCopy may still need to publish its online catalogue record.
