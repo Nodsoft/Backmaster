@@ -16,6 +16,44 @@ are covered in [Secrets and credentials](secrets.md).
 
 ## Instance file
 
+### Go restore policies
+
+Use `backmaster-go restore INSTANCE (NAME | --latest | --local DIR) [OPTIONS] [-- DRIVER_OPTIONS...]`.
+CLI choices override the source instance file. Driver flags override the
+target driver's policy file. Keep credentials in protected files.
+
+| Instance key | CLI | Default and choices |
+| --- | --- | --- |
+| `RESTORE_SOURCE` | `--remote`, `--local DIR` | `remote` or absolute local directory |
+| `RESTORE_SELECTION` | `NAME`, `--latest` | `named` requires a name, `latest` selects newest |
+| `RESTORE_TARGET` | `--target INSTANCE` | Same instance or a different instance with the same driver |
+| `RESTORE_TARGET_CONFIG` | `--target-config FILE` | Absolute replacement driver file instead of a named target |
+| `RESTORE_LOCK_MODE` | `--lock-mode MODE`, `--offline` | `consul` or local-only `offline` |
+| `RESTORE_CONFLICT_POLICY` | `--conflict POLICY`, `--overwrite` | `reject` or `replace` |
+| `RESTORE_KEEP_STAGE` | `--keep-stage`, `--no-keep-stage` | `failure`, `always`, `never` |
+| `RESTORE_DRY_RUN` | `--dry-run` | `false` or `true` |
+
+The default conflict policy is `reject`. You can preview a configured
+`replace` policy with `--dry-run`. Applying it always requires an explicit
+`--overwrite` or `--conflict replace` on the command line.
+
+An explicit name or `--latest` selects remote storage. A local directory
+must contain the manifest and original files or archive. Include both
+instance and driver identity in legacy manifests. Do not edit the manifest
+to bypass a mismatch. A backup can originate from a different node.
+
+The source exporter supplies remote data. A named target supplies its own
+driver, credentials and staging directory. A replacement policy file runs
+under the source instance lock and omits the original driver secret file.
+Both instances must use matching Consul connection settings. The command
+locks distinct keys in sorted order. A target file needs ACL permission for
+`service/backmaster/restore-config/` keys. Use the same absolute file path
+on all nodes. Offline mode locks the target state and any target file locally.
+Keep configuration files unchanged throughout restore. Stop all competing
+writers and timers across the fleet before using this mode.
+
+### Example instance
+
 Example: `/etc/backmaster/instances.d/production-postgres.env`
 
 ```bash

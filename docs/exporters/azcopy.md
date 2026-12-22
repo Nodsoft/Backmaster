@@ -275,6 +275,10 @@ the [AzCopy remove reference](https://learn.microsoft.com/azure/storage/common/s
 
 ## Validation and recovery
 
+`latest-backup` uses the hot catalogue. `fetch NAME STAGE_DIR` copies the
+selected basebackup recursively. Rehydrate every archived blob in the
+chosen backup including its manifest before requesting recovery.
+
 Before enabling a timer:
 
 1. Run connectivity as the actual systemd service user.

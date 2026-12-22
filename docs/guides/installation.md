@@ -51,8 +51,8 @@ To install downloaded workflow artifacts directly:
 
 ```bash
 sudo apt install \
-  ./backmaster-core_VERSION_all.deb \
-  ./backmaster-driver-postgres_VERSION_all.deb \
+  ./backmaster-core_VERSION_$(dpkg --print-architecture).deb \
+  ./backmaster-driver-postgres_VERSION_$(dpkg --print-architecture).deb \
   ./backmaster-exporter-rclone_VERSION_all.deb
 ```
 
@@ -94,7 +94,7 @@ credentials, follow the ownership and permission model in
 
 ## Build packages locally
 
-On a Debian-compatible build host with `dpkg-deb` and Go 1.26 or newer, build the native core (`amd64`, `arm64` or `armhf`) and architecture-independent plugins. See [Go migration](go-migration.md) before changing the default.
+On a Debian-compatible build host with `dpkg-deb` and Go 1.26 or newer, build the native core and PostgreSQL driver (`amd64`, `arm64` or `armhf`) and architecture-independent exporters. See [Go migration](go-migration.md) before changing the default.
 
 ```bash
 VERSION=0.1.0 ARCH="$(dpkg --print-architecture)" ./packaging/build-deb.sh

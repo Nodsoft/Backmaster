@@ -55,6 +55,13 @@ func run(args []string) int {
 		return check(cfg, install, r.Instance)
 	}
 	log := observability.Log{Out: os.Stdout, Err: os.Stderr, Instance: r.Instance, Node: "unknown"}
+	if r.Command == "restore" {
+		if err := restore(r, args, cfg, install, log); err != nil {
+			log.Error(err)
+			return plugin.Status(err)
+		}
+		return 0
+	}
 	c, e := config.Load(cfg, install, r.Instance)
 	if e != nil {
 		log.Error(e)

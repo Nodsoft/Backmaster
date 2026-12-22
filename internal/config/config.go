@@ -95,6 +95,12 @@ func literal(s string) (string, bool) {
 }
 
 func Load(root, install, id string) (*Instance, error) {
+	return load(root, install, id, true)
+}
+
+func LoadTarget(root, install, id string) (*Instance, error) { return load(root, install, id, false) }
+
+func load(root, install, id string, exporter bool) (*Instance, error) {
 	if !name.MatchString(id) {
 		return nil, errors.New("invalid_name")
 	}
@@ -111,10 +117,14 @@ func Load(root, install, id string) (*Instance, error) {
 	if m["INSTANCE_NAME"] != id {
 		return nil, errors.New("instance_name_mismatch")
 	}
-	if c.Node == "" || !name.MatchString(c.Driver) || !name.MatchString(c.Exporter) {
+	if c.Node == "" || !name.MatchString(c.Driver) || (exporter && !name.MatchString(c.Exporter)) {
 		return nil, errors.New("missing or invalid NODE_NAME, DRIVER or EXPORTER")
 	}
 	for _, p := range []string{"driver", "exporter"} {
+		if !exporter && p == "exporter" {
+			delete(m, "EXPORTER_EXEC")
+			continue
+		}
 		k := strings.ToUpper(p)
 		exe := filepath.Join(install, p+"s", m[k], p)
 		info, e := os.Stat(exe)

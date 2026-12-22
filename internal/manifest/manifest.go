@@ -27,6 +27,9 @@ type Manifest struct {
 }
 
 var validName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+func ValidName(name string) bool { return validName.MatchString(name) }
+
 var digest = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 // Shell exporters use jq, which looks up keys by exact name. Go's struct

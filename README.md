@@ -1,7 +1,7 @@
 # Backmaster
 
-Backmaster is a modular, fleet-oriented backup orchestrator. A **driver** creates
-a consistent local backup, an **exporter** publishes it, and the core coordinates
+Backmaster is a modular, fleet-oriented backup and restore orchestrator. A **driver** creates
+and restores the local payload, an **exporter** publishes and retrieves it, and the core coordinates
 naming, staging, distributed locking, fallback, retention, and health checks.
 
 PostgreSQL is the first bundled driver. Exporters are available for Microsoft's
@@ -111,6 +111,23 @@ before invoking `backmaster run` directly.
 
 Do not enable an unattended timer until those commands succeed and an isolated
 restore drill has passed.
+
+## Restore a backup
+
+Use the Go executable with matching plugin packages. First preview the selected
+backup and target as the service account. Only restore trusted backups.
+
+```bash
+backmaster-go restore production-postgres --latest --dry-run
+backmaster-go restore production-postgres 2026-12-20-001-axon --target recovery-postgres
+backmaster-go restore production-postgres --local /mnt/recovery/copy --offline --dry-run
+```
+
+The core retrieves the committed backup, verifies the manifest, archive and
+payload, then asks the driver to plan, apply and check recovery. Existing data
+is protected by default. See the [PostgreSQL restore runbook](docs/guides/postgres-restore.md)
+before using `--overwrite`. The Bash executable continues to support backup
+and WAL operations. It cannot run the new restore command.
 
 ## How a backup moves
 

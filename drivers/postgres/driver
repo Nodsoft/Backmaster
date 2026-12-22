@@ -66,7 +66,7 @@ validate_includes() {
 }
 
 prepare_logical() {
-    local destination="$1" database_output database digest dump_file extension index temporary count=0
+    local destination="$1" database_output database digest dump_file extension index temporary count=0 owners
     local -a dump_format_arguments
     case "$PG_LOGICAL_FORMAT" in
         custom)
@@ -84,6 +84,23 @@ prepare_logical() {
         --command="SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate ORDER BY datname")" || \
         die "could not list PostgreSQL databases"
     validate_includes "$database_output"
+    owners="$destination/.database-metadata.json"
+    psql -XAtq --dbname="$PGDATABASE" --set=ON_ERROR_STOP=1 \
+        --command="SELECT json_object_agg(datname, json_build_object(
+            'owner',pg_get_userbyid(datdba),
+            'connection_limit',datconnlimit,
+            'tablespace',(SELECT spcname FROM pg_tablespace WHERE oid=d.dattablespace),
+            'encoding',pg_encoding_to_char(encoding),'collate',datcollate,'ctype',datctype,
+            'provider',to_jsonb(d)->>'datlocprovider',
+            'locale',coalesce(to_jsonb(d)->>'datlocale',to_jsonb(d)->>'daticulocale'),
+            'rules',to_jsonb(d)->>'daticurules',
+            'acl',coalesce((SELECT json_agg(json_build_object('role',CASE WHEN grantee<>0 THEN pg_get_userbyid(grantee) END,
+                         'privilege',privilege_type,'grantable',is_grantable))
+                    FROM aclexplode(coalesce(datacl, acldefault('d',datdba)))), '[]'::json),
+            'settings',(SELECT setconfig FROM pg_db_role_setting WHERE setdatabase=d.oid AND setrole=0),
+            'role_settings',(SELECT json_object_agg(pg_get_userbyid(setrole),setconfig)
+                FROM pg_db_role_setting WHERE setdatabase=d.oid AND setrole<>0)
+        )) FROM pg_database d" >"$owners"
 
     mkdir -p "$destination/databases"
     index="$destination/databases.json"
@@ -115,12 +132,13 @@ prepare_logical() {
             --dbname="$database" "${dump_format_arguments[@]}" \
             --file="$destination/databases/$dump_file"
         temporary="${index}.tmp"
-        jq --arg database "$database" --arg file "databases/$dump_file" \
-            '.databases += [{database: $database, file: $file}]' \
+        jq --arg database "$database" --arg file "databases/$dump_file" --slurpfile metadata "$owners" \
+            '.databases += [({database: $database, file: $file} + $metadata[0][$database])]' \
             "$index" >"$temporary"
         mv -- "$temporary" "$index"
         count=$((count + 1))
     done <<<"$database_output"
+    rm -- "$owners"
     ((count > 0)) || die "database filters selected no databases"
 
     pg_dumpall --host="$PGHOST" --port="$PGPORT" --username="$PGUSER" \
@@ -185,8 +203,22 @@ wal_restore() {
 }
 
 main() {
+    # Driver defaults cannot authorize replacement or change a core dry run.
+    case "${1:-}" in
+        restore-plan|restore|restore-check)
+            export RESTORE_CONFLICT_POLICY RESTORE_DRY_RUN
+            readonly RESTORE_CONFLICT_POLICY RESTORE_DRY_RUN
+            ;;
+    esac
     load_config
     case "${1:-}" in
+        restore-plan|restore|restore-check)
+            [[ $# -ge 2 ]] || exit 64
+            helper="$(dirname -- "$0")/postgres-restore"
+            if [[ ! -x "$helper" ]]; then helper="$(dirname -- "$0")/../../dist/postgres-restore"; fi
+            [[ -x "$helper" ]] || die 'missing postgres-restore helper'
+            exec "$helper" "$@"
+            ;;
         prepare) [[ $# -eq 2 ]] || exit 64; prepare "$2" ;;
         connectivitycheck) connectivitycheck ;;
         healthcheck) healthcheck ;;

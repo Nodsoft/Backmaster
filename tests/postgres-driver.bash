@@ -15,6 +15,7 @@ EOF
 
 cat >"$temporary/bin/psql" <<'EOF'
 #!/usr/bin/env bash
+if [[ $* == *json_object_agg* ]]; then echo '{"app":{"owner":"app_owner"},"postgres":{"owner":"postgres"}}'; exit; fi
 printf '%s\n' "${TEST_DATABASE_OUTPUT:-$'app\npostgres\nscratch'}"
 EOF
 
@@ -84,6 +85,18 @@ done < <(jq -r '.databases[].file' "$logical_payload/databases.json")
 grep -- '--format=custom' "$temporary/dump-arguments" >/dev/null
 grep -- '--compress=6' "$temporary/dump-arguments" >/dev/null
 [[ "$(gzip -dc "$logical_payload/globals.sql.gz")" == '-- globals' ]]
+[[ $(jq -r '.databases[0].owner' "$logical_payload/databases.json") == app_owner ]]
+
+# A target file cannot promote itself to a destructive restore.
+for assignment in RESTORE_CONFLICT_POLICY=replace RESTORE_DRY_RUN=false; do
+    printf '%s\n' "$assignment" >"$temporary/override.env"
+    if RESTORE_CONFLICT_POLICY=reject RESTORE_DRY_RUN=true DRIVER_CONFIG="$temporary/override.env" \
+        "$ROOT/drivers/postgres/driver" restore-plan "$logical_payload" 2>"$temporary/error"; then
+        echo "accepted core policy override $assignment" >&2
+        exit 1
+    fi
+    grep -q "${assignment%=*}: readonly" "$temporary/error"
+done
 
 cat >"$temporary/plain.env" <<'EOF'
 PGHOST=/var/run/postgresql

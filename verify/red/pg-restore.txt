@@ -1,0 +1,4 @@
+--- FAIL: TestOptions (0.00s)
+FAIL
+FAIL	github.com/Nodsoft/Backmaster/cmd/postgres-restore	1.828s
+FAIL

@@ -14,7 +14,7 @@ VERSION="$version" ARCH="$arch" OUT_DIR="$temporary/dist" PKGROOT="$temporary/pk
 
 package_path() {
     local target=all
-    if [[ $1 == backmaster-core ]]; then target=$arch; fi
+    if [[ $1 == backmaster-core || $1 == backmaster-driver-postgres ]]; then target=$arch; fi
     printf '%s/dist/%s_%s_%s.deb\n' "$temporary" "$1" "$version" "$target"
 }
 field() { dpkg-deb --field "$(package_path "$1")" "$2"; }
@@ -28,7 +28,8 @@ for package in "${packages[@]}"; do
 done
 
 [[ "$(field backmaster-core Architecture)" == "$arch" ]]
-for pkg in backmaster backmaster-driver-postgres backmaster-exporter-{rclone,azcopy}; do
+[[ "$(field backmaster-driver-postgres Architecture)" == "$arch" ]]
+for pkg in backmaster backmaster-exporter-{rclone,azcopy}; do
     [[ "$(field "$pkg" Architecture)" == all ]]
 done
 

@@ -39,3 +39,33 @@ ts	id	event	commit	hash	note	result
 2026-12-22T18:03:29Z	secrets	sync	no-commit	6621d0730151c774	Checked the updated preflight, Consul handoff, diagnostic redaction, manifest and stage validation with regression tests.	holds
 2026-12-22T18:14:06Z	usage	run	no-commit	a424fe87b83320e6	exit 0, 0.5 s	holds
 2026-12-22T18:14:07Z	usage	sync	no-commit	a424fe87b83320e6	Reviewed fixed command argument counts and direct plugin pass-through. Tested excess options before dispatch.	holds
+2026-12-22T21:42:04Z	pg-restore	add	no-commit	3c8ee0aeb3e29770	Destructive PostgreSQL options require explicit replacement permission.	unchecked
+2026-12-22T21:42:06Z	restore-order	add	no-commit	364799eeb7a02e86	Dry runs must not apply data and verified local recovery calls plan, restore, then check.	unchecked
+2026-12-22T21:42:10Z	restore-fetch	add	no-commit	13893405acaae158	Latest backup retrieval yields the committed name and epoch.	unchecked
+2026-12-22T21:42:12Z	literal	run	no-commit	04d93da1c3de75b4	exit 0, 0.5 s	holds
+2026-12-22T21:42:13Z	usage	run	no-commit	b6bc13634ab1969c	exit 0, 0.3 s	holds
+2026-12-22T21:42:13Z	dispatch	run	no-commit	e6bcfe0b3fff1377	exit 0, 0.6 s	holds
+2026-12-22T21:42:14Z	lock	run	no-commit	ef7c4443cfaf6f8b	exit 0, 0.3 s	holds
+2026-12-22T21:42:14Z	client	run	no-commit	788da4405cf36023	exit 0, 1.6 s	holds
+2026-12-22T21:42:15Z	layout	run	no-commit	696db6857f48b66d	exit 0, 0.3 s	holds
+2026-12-22T21:42:16Z	digest	run	no-commit	f9cda90bfedfe3f3	exit 0, 0.4 s	holds
+2026-12-22T21:42:16Z	integrity	run	no-commit	0b5af79cefd99c80	exit 0, 0.4 s	holds
+2026-12-22T21:42:17Z	secrets	run	no-commit	6621d0730151c774	exit 0, 0.3 s	holds
+2026-12-22T21:42:17Z	freshness	run	no-commit	4057947d64b907b1	exit 0, 0.4 s	holds
+2026-12-22T21:42:17Z	recovery	run	no-commit	59f5ecf08ef164f8	exit 0, 0.4 s	holds
+2026-12-22T21:42:18Z	pg-restore	run	no-commit	3c8ee0aeb3e29770	exit 0, 2.6 s	holds
+2026-12-22T21:42:20Z	restore-order	run	no-commit	364799eeb7a02e86	exit 0, 0.2 s	holds
+2026-12-22T21:42:20Z	restore-fetch	run	no-commit	13893405acaae158	exit 0, 6.8 s	holds
+2026-12-22T21:42:30Z	literal	sync	no-commit	04d93da1c3de75b4	Reviewed restore extension and reran package tests, existing backup contract preserved.	holds
+2026-12-22T21:42:31Z	usage	sync	no-commit	b6bc13634ab1969c	Reviewed restore extension and reran package tests, existing backup contract preserved.	holds
+2026-12-22T21:42:33Z	dispatch	sync	no-commit	e6bcfe0b3fff1377	Reviewed restore extension and reran package tests, existing backup contract preserved.	holds
+2026-12-22T21:42:35Z	lock	sync	no-commit	ef7c4443cfaf6f8b	Reviewed restore extension and reran package tests, existing backup contract preserved.	holds
+2026-12-22T21:42:37Z	client	sync	no-commit	788da4405cf36023	Reviewed restore extension and reran package tests, existing backup contract preserved.	holds
+2026-12-22T21:42:39Z	layout	sync	no-commit	696db6857f48b66d	Reviewed restore extension and reran package tests, existing backup contract preserved.	holds
+2026-12-22T21:42:41Z	digest	sync	no-commit	f9cda90bfedfe3f3	Reviewed restore extension and reran package tests, existing backup contract preserved.	holds
+2026-12-22T21:42:42Z	integrity	sync	no-commit	0b5af79cefd99c80	Reviewed restore extension and reran package tests, existing backup contract preserved.	holds
+2026-12-22T21:42:44Z	recovery	sync	no-commit	59f5ecf08ef164f8	Reviewed restore extension and reran package tests, existing backup contract preserved.	holds
+2026-12-22T21:51:51Z	usage	run	no-commit	bdada5d04688ce0b	exit 0, 0.7 s	holds
+2026-12-22T21:51:53Z	usage	sync	no-commit	bdada5d04688ce0b	Reviewed command-line replacement authorization and driver override rejection. Tests passed.	holds
+2026-12-22T21:51:57Z	pg-restore	run	no-commit	ad55a17b796b7986	exit 0, 2.6 s	holds
+2026-12-22T21:52:03Z	pg-restore	sync	no-commit	ad55a17b796b7986	Reviewed command-line replacement authorization and driver override rejection. Tests passed.	holds

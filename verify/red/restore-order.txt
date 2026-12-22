@@ -1,0 +1,7 @@
+--- FAIL: TestRestoreOrder (0.00s)
+FAIL
+FAIL	github.com/Nodsoft/Backmaster/internal/orchestrator	0.006s
+--- FAIL: TestLocalRecovery (0.03s)
+FAIL
+FAIL	github.com/Nodsoft/Backmaster/cmd/backmaster	0.040s
+FAIL

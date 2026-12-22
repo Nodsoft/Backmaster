@@ -79,10 +79,16 @@ func (p Client) call(ctx context.Context, driver bool, name string, out io.Write
 	return nil
 }
 
-type result struct{ buf bytes.Buffer }
+type result struct {
+	buf   bytes.Buffer
+	limit int
+}
 
 func (r *result) Write(p []byte) (int, error) {
-	if r.buf.Len()+len(p) > 128 {
+	if r.limit == 0 {
+		r.limit = 128
+	}
+	if r.buf.Len()+len(p) > r.limit {
 		return 0, errors.New("oversized query response")
 	}
 	return r.buf.Write(p)
