@@ -6,6 +6,16 @@ expect_status 0 --version
 grep -Eq '^backmaster .+$' "$tmp/out"
 expect_status 64 driver test
 expect_status 64 run
+expect_status 64 run test --force --dry-run
+expect_status 64 run test --locked --force
+expect_status 64 run test ''
+expect_status 64 run missing --force --dry-run
+expect_status 64 health test another
+expect_status 64 health
+expect_status 64 connectivity test another
+expect_status 64 --version extra
+expect_status 64 --help extra
+[[ ! -s $tmp/calls && ! -e $tmp/staging && ! -e $tmp/remote ]]
 expect_status 64 unknown
 expect_status 1 connectivity ../test
 expect_status 0 driver test defaults

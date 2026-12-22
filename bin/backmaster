@@ -334,8 +334,17 @@ run_instance() {
 
 main() {
     local command="${1:-}" instance="${2:-}"
+    # Validate fixed-arity commands before loading configuration. Only
+    # plugin pass-through accepts an arbitrary list of trailing arguments.
     case "$command" in
-        run) [[ -n "$instance" ]] || { usage; exit 64; }; run_instance "$instance" "${3:-}" ;;
+        run)
+            [[ -n "$instance" && ( $# == 2 || ( $# == 3 && -n "$3" ) ) ]] || { usage; exit 64; }
+            ;;
+        health|connectivity) [[ $# == 2 && -n "$instance" ]] || { usage; exit 64; } ;;
+        -h|--help|--version) [[ $# == 1 ]] || { usage; exit 64; } ;;
+    esac
+    case "$command" in
+        run) run_instance "$instance" "${3:-}" ;;
         health) load_instance "$instance"; "$DRIVER_EXEC" healthcheck; "$EXPORTER_EXEC" healthcheck ;;
         connectivity) load_instance "$instance"; "$DRIVER_EXEC" connectivitycheck; "$EXPORTER_EXEC" connectivitycheck ;;
         driver|exporter)

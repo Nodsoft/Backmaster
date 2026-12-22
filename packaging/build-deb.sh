@@ -129,6 +129,9 @@ install -m 0644 \
 printf 'u backmaster - "Backmaster backup orchestrator" /var/lib/backmaster -\n' \
     >"$core_root/usr/lib/sysusers.d/backmaster.conf"
 install -m 0644 "$ROOT/docs/guides/go-migration.md" "$core_root/usr/share/doc/$CORE_PACKAGE/guides/"
+# The driver owns the PostgreSQL restore guide in an installed package set.
+sed -i "s|(postgres-restore.md)|(../../$DRIVER_PACKAGE/guides/postgres-restore.md)|g" \
+    "$core_root/usr/share/doc/$CORE_PACKAGE/guides/go-migration.md"
 write_control "$CORE_PACKAGE" \
     "bash (>= 4.4), consul, coreutils, findutils, gzip, jq, systemd, tar, xz-utils, zip, zstd" \
     "modular fleet backup orchestrator core" \

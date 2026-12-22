@@ -31,10 +31,11 @@ func Parse(args []string) (Request, error) {
 	}
 	switch r.Command {
 	case "-h", "--help", "--version":
-		return r, nil
-	case "health", "connectivity":
-	case "check-config":
-		if len(args) != 2 {
+		if len(args) != 1 {
+			return r, ErrUsage
+		}
+	case "health", "connectivity", "check-config":
+		if len(args) != 2 || r.Instance == "" {
 			return r, ErrUsage
 		}
 	case "driver", "exporter":
@@ -43,7 +44,7 @@ func Parse(args []string) (Request, error) {
 		}
 		r.Args = args[2:]
 	case "run":
-		if r.Instance == "" {
+		if r.Instance == "" || len(args) > 3 {
 			return r, ErrUsage
 		}
 		if len(args) > 2 {
@@ -53,6 +54,7 @@ func Parse(args []string) (Request, error) {
 			case "--locked":
 				r.Locked = true
 			case "":
+				return r, ErrUsage
 			default:
 				return r, errors.New("unknown_argument")
 			}

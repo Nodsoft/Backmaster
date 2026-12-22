@@ -1,6 +1,6 @@
 id	kind	property	covers	covers_hash	command	level	red	status	checked_at	commit	ran_hash
 literal	precondition	Instance assignments reject executable substitutions.	internal/config	3f915335e8d66a4f	go test ./internal/config	sampled	verify/red/literal.txt	holds	2026-12-22T18:03:24Z	no-commit	3f915335e8d66a4f
-usage	precondition	Missing plugin verbs fail usage validation.	internal/cli	d2d025c0421c72c0	go test ./internal/cli	sampled	verify/red/usage.txt	holds	2026-12-22T16:46:35Z	no-commit	d2d025c0421c72c0
+usage	precondition	Missing plugin verbs fail usage validation.	internal/cli	a424fe87b83320e6	go test ./internal/cli	sampled	verify/red/usage.txt	holds	2026-12-22T18:14:06Z	no-commit	a424fe87b83320e6
 dispatch	postcondition	Configuration errors return a failing status.	cmd/backmaster	3df3d79479712b1c	go test ./cmd/backmaster	sampled	verify/red/dispatch.txt	holds	2026-12-22T18:03:26Z	no-commit	3df3d79479712b1c
 lock	invariant	The Consul child runs without shell interpretation.	internal/lock	3e9036d6e7f7986b	go test ./internal/lock	sampled	verify/red/lock.txt	holds	2026-12-22T18:03:25Z	no-commit	3e9036d6e7f7986b
 client	invariant	Only status three represents an empty catalogue.	internal/plugin	42b51a3ceeee2ec1	go test ./internal/plugin	sampled	verify/red/client.txt	holds	2026-12-22T16:57:41Z	no-commit	42b51a3ceeee2ec1

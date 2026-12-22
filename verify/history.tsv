@@ -37,3 +37,5 @@ ts	id	event	commit	hash	note	result
 2026-12-22T18:03:28Z	integrity	sync	no-commit	4c879f9aa1d6ee83	Checked the updated preflight, Consul handoff, diagnostic redaction, manifest and stage validation with regression tests.	holds
 2026-12-22T18:03:29Z	secrets	run	no-commit	6621d0730151c774	exit 0, 0.3 s	holds
 2026-12-22T18:03:29Z	secrets	sync	no-commit	6621d0730151c774	Checked the updated preflight, Consul handoff, diagnostic redaction, manifest and stage validation with regression tests.	holds
+2026-12-22T18:14:06Z	usage	run	no-commit	a424fe87b83320e6	exit 0, 0.5 s	holds
+2026-12-22T18:14:07Z	usage	sync	no-commit	a424fe87b83320e6	Reviewed fixed command argument counts and direct plugin pass-through. Tested excess options before dispatch.	holds

@@ -107,6 +107,10 @@ mkdir -p "$extract_root"
 for package in "${packages[@]}"; do
     dpkg-deb --extract "$(package_path "$package")" "$extract_root"
 done
+guides="$extract_root/usr/share/doc/backmaster-core/guides"
+restore_link="../../backmaster-driver-postgres/guides/postgres-restore.md"
+grep -Fq "($restore_link)" "$guides/go-migration.md"
+cmp "$guides/$restore_link" "$ROOT/docs/guides/postgres-restore.md"
 for unit in backmaster@.service backmaster-health@.service; do
     cmp "$ROOT/systemd/hardening.conf" \
         "$extract_root/usr/lib/systemd/system/$unit.d/10-hardening.conf"

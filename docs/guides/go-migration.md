@@ -119,6 +119,7 @@ Include any other installed exporter or driver at that same version. Before
 downgrading to a package without the compatibility path, switch the overrides
 back to /usr/bin/backmaster. Do not purge packages or delete configuration,
 stages or remote objects. Verify version, connectivity, a locked resume,
-health and a restore before resuming timers. If the manifest is present but
+health and an [isolated PostgreSQL restore](postgres-restore.md) before
+resuming timers. If the manifest is present but
 publication was interrupted, preserve the original ready stage and investigate
 before retrying. AzCopy may still need to publish its online catalogue record.
