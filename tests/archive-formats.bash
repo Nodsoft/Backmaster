@@ -27,7 +27,7 @@ case "$1" in
     retain) ;;
     publish)
         stage="$2"
-        cp -a -- "$stage" "$TEST_CAPTURE"
+        cp -a -- "$stage" "$EXPORTER_CONFIG"
         ;;
     *) exit 64 ;;
 esac
@@ -70,11 +70,12 @@ BACKUP_NAME_MODE=daily-time
 BACKUP_NAME_SUFFIX_MODE=none
 BACKUP_ARCHIVE_FORMAT=$format
 BACKUP_ARCHIVE_COMPRESSION_LEVEL=$level
+EXPORTER_CONFIG=$capture
 EOF
-    PATH="$temporary/bin:$PATH" TEST_CAPTURE="$capture" \
+    PATH="$temporary/bin:$PATH" \
         BACKMASTER_CONFIG_ROOT="$temporary/config" \
         BACKMASTER_INSTALL_ROOT="$temporary/install" \
-        "$ROOT/bin/backmaster" run archive --force >/dev/null
+        "${BACKMASTER_BIN:-$ROOT/bin/backmaster}" run archive --force >/dev/null
 
     [[ "$(jq -r '.artifact.layout' "$capture/manifest.json")" == archive ]]
     [[ "$(jq -r '.artifact.format' "$capture/manifest.json")" == "$format" ]]
@@ -104,10 +105,10 @@ run_format tar.zst 19
 
 sed -i 's/BACKUP_ARCHIVE_FORMAT=tar.zst/BACKUP_ARCHIVE_FORMAT=tar.br/' \
     "$temporary/config/instances.d/archive.env"
-if PATH="$temporary/bin:$PATH" TEST_CAPTURE="$temporary/invalid" \
+if PATH="$temporary/bin:$PATH" \
     BACKMASTER_CONFIG_ROOT="$temporary/config" \
     BACKMASTER_INSTALL_ROOT="$temporary/install" \
-    "$ROOT/bin/backmaster" run archive --force >/dev/null 2>&1; then
+    "${BACKMASTER_BIN:-$ROOT/bin/backmaster}" run archive --force >/dev/null 2>&1; then
     echo "invalid archive format was accepted" >&2
     exit 1
 fi

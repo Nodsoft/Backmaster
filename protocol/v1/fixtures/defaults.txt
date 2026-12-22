@@ -1,0 +1,7 @@
+82800
+service/backmaster/test
+30s
+daily-time
+hostname
+files
+0

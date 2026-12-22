@@ -22,7 +22,7 @@ cat >"$TMP/install/exporters/fake/exporter" <<'EXPORTER'
 case "$1" in
     latest-epoch) exit 3 ;;
     next-serial) printf '7\n' ;;
-    publish) jq -r .backup_name "$2/manifest.json" >"$TEST_OUTPUT" ;;
+    publish) jq -r .backup_name "$2/manifest.json" >"$EXPORTER_CONFIG" ;;
     retain) ;;
     *) exit 64 ;;
 esac
@@ -65,22 +65,33 @@ INSTANCE_NAME=test
 NODE_NAME=test-node
 DRIVER=fake
 EXPORTER=fake
+EXPORTER_CONFIG=$TMP/output
 STAGING_ROOT=$TMP/staging
 MAX_AGE_SECONDS=1
 BACKUP_NAME_MODE=$mode
 BACKUP_NAME_SUFFIX_MODE=$suffix_mode
 BACKUP_NAME_SUFFIX_VALUE=$suffix_value
 EOF
-    TEST_OUTPUT="$TMP/output" PATH="$TMP/bin:$PATH" \
+    PATH="$TMP/bin:$PATH" \
         BACKMASTER_CONFIG_ROOT="$TMP/config" \
         BACKMASTER_INSTALL_ROOT="$TMP/install" \
-        "$ROOT/bin/backmaster" run test --force >/dev/null
-    [[ "$(<"$TMP/output")" == "$expected" ]] || {
+        "${BACKMASTER_BIN:-$ROOT/bin/backmaster}" run test --force >/dev/null
+    [[ "$(<"$TMP/output")" =~ ^${expected}$ ]] || {
         printf 'expected %s, got %s\n' "$expected" "$(<"$TMP/output")" >&2
         exit 1
     }
 }
 
-run_case daily none "" 2026-08-02
-run_case daily-serial hostname "" 2026-08-02-007-axon
-run_case daily-time custom primary 2026-08-02T151423Z-primary
+if [[ -z ${BACKMASTER_BIN:-} || $BACKMASTER_BIN == "$ROOT/bin/backmaster" ]]; then
+    day=2026-08-02
+    clock=151423
+    host=axon
+else
+    # Native clocks are tested with exact injected timestamps in Go unit tests.
+    day='[0-9]{4}-[0-9]{2}-[0-9]{2}'
+    clock='[0-9]{6}'
+    host="(axon|$(hostname --short))"
+fi
+run_case daily none "" "$day"
+run_case daily-serial hostname "" "$day-007-$host"
+run_case daily-time custom primary "${day}T${clock}Z-primary"

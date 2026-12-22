@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+tmp=$(dirname "$DRIVER_CONFIG")
+printf 'driver %s\n' "$1" >>"$tmp/calls"
+[[ $INSTANCE_NAME == test && $NODE_NAME == axon && $DRIVER == fake && $EXPORTER == fake ]]
+[[ $DRIVER_EXEC == "$0" && $EXPORTER_EXEC == "$BACKMASTER_INSTALL_ROOT/exporters/fake/exporter" ]]
+[[ $DRIVER_SECRET_FILE == "$tmp/driver secrets" && $EXPORTER_SECRET_FILE == "$tmp/exporter secrets" ]]
+[[ $BACKMASTER_STATE_DIRECTORY == "$tmp/staging/test" ]]
+case $1 in
+    prepare)
+        [[ $# == 2 && -d $2 && -z $(ls -A "$2") ]]
+        [[ $(basename "$(dirname "$2")") == ".$BACKUP_NAME.partial."* ]]
+        [[ $(stat -c '%a' "$(dirname "$2")") == 700 ]]
+        if [[ -f $tmp/hold-driver ]]; then
+            touch "$tmp/preparing"
+            for _ in {1..300}; do
+                [[ -f $tmp/hold-driver ]] || break
+                sleep 0.1
+            done
+            [[ ! -f $tmp/hold-driver ]] || exit 1
+        fi
+        if [[ -f $tmp/no-space ]]; then
+            # Reproduce a short backup followed by the kernel's ENOSPC.
+            printf 'partial' >"$2/a space"
+            printf 'remaining data' >/dev/full
+        fi
+        printf 'data\n' >"$2/a space"
+        printf 'source diagnostics\n'
+        [[ ! -e $tmp/driver-fail ]]
+        ;;
+    defaults)
+        printf '%s\n' "$MAX_AGE_SECONDS" "$CONSUL_LOCK_KEY" "$CONSUL_LOCK_TIMEOUT" \
+            "$BACKUP_NAME_MODE" "$BACKUP_NAME_SUFFIX_MODE" "$BACKUP_ARCHIVE_FORMAT" \
+            "$BACKUP_ARCHIVE_COMPRESSION_LEVEL"
+        ;;
+    extension)
+        shift
+        printf '%s\0' "$PWD" "$@"
+        echo diagnostics >&2
+        exit 17
+        ;;
+    connectivitycheck|healthcheck) [[ $# == 1 && ! -e $tmp/unhealthy ]] || exit 2 ;;
+    *) exit 64 ;;
+esac
