@@ -112,7 +112,19 @@ for unit in backmaster@.service backmaster-health@.service; do
     install -m 0644 "$ROOT/systemd/hardening.conf" \
         "$core_root/usr/lib/systemd/system/$unit.d/10-hardening.conf"
 done
-install -m 0644 "$ROOT/README.md" "$core_root/usr/share/doc/$CORE_PACKAGE/README.md"
+core_docs="$core_root/usr/share/doc/$CORE_PACKAGE"
+install -m 0644 "$ROOT/README.md" "$core_docs/README.md"
+install -Dm0644 "$ROOT/protocol/v1/README.md" "$core_docs/protocol/v1/README.md"
+install -Dm0644 "$ROOT/tests/e2e/README.md" "$core_docs/tests/e2e/README.md"
+# The source tree groups documentation by topic. On Debian each plugin
+# owns its guide, and the core's guides live beside its README.
+sed -i \
+    -e "s|(docs/drivers/postgresql.md)|(../$DRIVER_PACKAGE/drivers/postgresql.md)|g" \
+    -e "s|(docs/guides/postgres-restore.md)|(../$DRIVER_PACKAGE/guides/postgres-restore.md)|g" \
+    -e "s|(docs/exporters/rclone.md)|(../$RCLONE_EXPORTER_PACKAGE/exporters/rclone.md)|g" \
+    -e "s|(docs/exporters/azcopy.md)|(../$AZCOPY_EXPORTER_PACKAGE/exporters/azcopy.md)|g" \
+    -e 's|(docs/|(|g' "$core_docs/README.md"
+sed -i 's|(../../docs/guides/|(../../guides/|g' "$core_docs/protocol/v1/README.md"
 install -m 0644 "$ROOT/docs/drivers/index.md" \
     "$core_root/usr/share/doc/$CORE_PACKAGE/drivers/index.md"
 install -m 0644 "$ROOT/docs/exporters/index.md" \

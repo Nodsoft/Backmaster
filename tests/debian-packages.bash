@@ -107,7 +107,17 @@ mkdir -p "$extract_root"
 for package in "${packages[@]}"; do
     dpkg-deb --extract "$(package_path "$package")" "$extract_root"
 done
-guides="$extract_root/usr/share/doc/backmaster-core/guides"
+core_docs="$extract_root/usr/share/doc/backmaster-core"
+guides="$core_docs/guides"
+for doc in "$core_docs/README.md" "$core_docs/protocol/v1/README.md"; do
+    grep -oE '\]\([^)#]*\.md[)#]' "$doc" | while IFS= read -r link; do
+        path=${link:2:${#link}-3}
+        [[ -s "$(dirname "$doc")/$path" ]] || {
+            echo "Missing installed documentation linked from $doc: $path" >&2
+            exit 1
+        }
+    done
+done
 restore_link="../../backmaster-driver-postgres/guides/postgres-restore.md"
 grep -Fq "($restore_link)" "$guides/go-migration.md"
 cmp "$guides/$restore_link" "$ROOT/docs/guides/postgres-restore.md"
