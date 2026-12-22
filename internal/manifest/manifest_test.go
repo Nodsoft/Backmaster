@@ -28,7 +28,16 @@ func TestManifest(t *testing.T) {
 			t.Fatal(string(b), e)
 		}
 	}
-	for _, s := range []string{`{`, `{"backup_name":".."}`, `{"backup_name":"x","schema":2}`, `{"backup_name":"x","schema":3}`, `{"backup_name":"x","artifact":null}`, `{"backup_name":"x","artifact":{"layout":"bad"}}`, `{"backup_name":"x","artifact":{"layout":"archive"}}`, `{"backup_name":"x","artifact":{"layout":"archive","format":"zip","file":"../x"}}`} {
+	for _, s := range []string{
+		`{`, `{"backup_name":"..","created_epoch":1}`,
+		`{"backup_name":"x","created_epoch":1,"schema":2}`,
+		`{"backup_name":"x","created_epoch":1,"schema":3}`,
+		`{"backup_name":"x","created_epoch":1,"artifact":null}`,
+		`{"backup_name":"x","created_epoch":1,"artifact":{}}`,
+		`{"backup_name":"x","created_epoch":1,"artifact":{"layout":"bad"}}`,
+		`{"backup_name":"x","created_epoch":1,"artifact":{"layout":"archive"}}`,
+		`{"backup_name":"x","created_epoch":1,"artifact":{"layout":"archive","format":"zip","file":"../x"}}`,
+	} {
 		if _, e := Read([]byte(s)); e == nil {
 			t.Error(s)
 		}
@@ -38,23 +47,26 @@ func TestAmbiguousMetadata(t *testing.T) {
 	// jq in the v1 exporters reads exact field names. Go's struct decoder
 	// also accepts case-insensitive matches and merges repeated objects.
 	for _, data := range []string{
-		`{"BACKUP_NAME":"x"}`,
-		`{"backup_name":"one","Backup_Name":"two"}`,
-		`{"backup_name":"one","backup_name":"two"}`,
-		`{"backup_name":"one","artifact":{"layout":"files","LAYOUT":"files"}}`,
-		`{"backup_name":"one","artifact":{"layout":"files"},"artifact":{}}`,
+		`{"BACKUP_NAME":"x","created_epoch":1}`,
+		`{"backup_name":"one","Backup_Name":"two","created_epoch":1}`,
+		`{"backup_name":"one","backup_name":"two","created_epoch":1}`,
+		`{"backup_name":"one","created_epoch":1,"artifact":{"layout":"files","LAYOUT":"files"}}`,
+		`{"backup_name":"one","created_epoch":1,"artifact":{"layout":"files"},"artifact":{}}`,
+		`{"backup_name":"one"}`,
+		`{"backup_name":"one","created_epoch":null}`,
+		`{"backup_name":"one","created_epoch":1000000000000000}`,
 	} {
 		if _, err := Read([]byte(data)); err == nil {
 			t.Errorf("ambiguous manifest accepted: %s", data)
 		}
 	}
-	if _, err := Read([]byte(`{"backup_name":"one","future_field":{"extra":1},"artifact":{"layout":"files","extra":true}}`)); err != nil {
+	if _, err := Read([]byte(`{"backup_name":"one","created_epoch":1,"future_field":{"extra":1},"artifact":{"layout":"files","extra":true}}`)); err != nil {
 		t.Fatal("additive metadata", err)
 	}
 }
 
 func FuzzManifest(f *testing.F) {
-	f.Add([]byte(`{"backup_name":"x"}`))
+	f.Add([]byte(`{"backup_name":"x","created_epoch":1}`))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		if m, e := Read(b); e == nil {
 			r, _ := json.Marshal(m)

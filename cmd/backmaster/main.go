@@ -126,6 +126,9 @@ func dispatch(r cli.Request, c *config.Instance, log observability.Log) error {
 		}
 		return client.Check(ctx, r.Command+"check")
 	}
+	if err := lock.CheckHandoff(c); err != nil {
+		return err
+	}
 	if started, e := strconv.ParseInt(os.Getenv("BACKMASTER_LOCK_STARTED"), 10, 64); e == nil {
 		log.Print("level=info action=lock_acquired duration_seconds=%.3f", time.Since(time.Unix(0, started)).Seconds())
 	}

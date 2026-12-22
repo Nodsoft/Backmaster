@@ -29,6 +29,17 @@ expect_calls 'driver connectivitycheck' 'exporter connectivitycheck' 'driver hea
     'exporter healthcheck' 'driver healthcheck'
 
 echo BACKUP_NAME_SUFFIX_MODE=none >>"$config"
+expect_status 1 run test --locked
+[[ ! -s $tmp/calls ]]
+touch "$tmp/change-lock"
+expect_status 1 run test --force
+expect_calls lock
+rm "$tmp/change-lock"
+sed -i '/^CONSUL_LOCK_KEY=/d' "$config"
+echo CONSUL_LOCK_KEY=-bad >>"$config"
+expect_status 1 run test --force
+[[ ! -s $tmp/calls ]]
+sed -i '/^CONSUL_LOCK_KEY=/d' "$config"
 expect_status 0 run test
 expect_calls lock 'exporter latest-epoch' 'driver prepare' 'exporter publish' 'exporter retain'
 grep -q 'source diagnostics' "$tmp/err"

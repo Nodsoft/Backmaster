@@ -39,22 +39,29 @@ load_config() {
 }
 
 manifest_names() {
-    local listing status
+    local listing
     # A process substitution loses a failed listing's status. Never use a
     # partial catalogue for name allocation, freshness or destructive retention.
-    listing="$(rclone lsjson "$RCLONE_DESTINATION/basebackups" --recursive --files-only \
-        --include '/*/manifest.json')" || {
-        status=$?
-        # A new remote may have no basebackups directory yet.
-        if ((status == 3)) && [[ -z "${listing//[[:space:]]/}" || "${listing//[[:space:]]/}" == '[]' ]]; then
-            return 0
-        fi
-        die "backup listing failed"
-    }
+    # A provisioned destination can be empty on the very first backup.
+    # List from its root so a missing basebackups/ is a successful empty
+    # listing and every transport error is a failure.
+    listing="$(rclone lsjson "$RCLONE_DESTINATION" --recursive --files-only \
+        --include '/basebackups/*/manifest.json')" || die "backup listing failed"
     jq -rs '
         if length != 1 or (.[0] | type) != "array" then error("invalid listing") else .[0][] end |
-        .Path | if test("^[A-Za-z0-9][A-Za-z0-9._-]*/manifest[.]json\\z")
-        then split("/")[0] else error("invalid manifest path") end' <<<"$listing" || die "invalid backup listing"
+        .Path | if test("^basebackups/[A-Za-z0-9][A-Za-z0-9._-]*/manifest[.]json\\z")
+        then split("/")[1] else error("invalid manifest path") end' <<<"$listing" || die "invalid backup listing"
+}
+
+# The marker accepted at publication must also be readable by the catalogue.
+manifest_row() {
+    jq -ers --arg expected "${1:-}" '
+        select(length == 1) | .[0] |
+        .backup_name as $name | select($name | type == "string" and test("^[A-Za-z0-9][A-Za-z0-9._-]*\\z")) |
+        select($expected == "" or $expected == $name) |
+        .created_epoch | select(type == "number") |
+        select(. >= 0 and . <= 999999999999999 and . == floor) |
+        [.,$name] | @tsv'
 }
 
 manifest_rows() {
@@ -62,12 +69,8 @@ manifest_rows() {
     names="$(manifest_names)" || return 1
     while IFS= read -r name; do
         [[ -n "$name" ]] || continue
-        rclone cat "$RCLONE_DESTINATION/basebackups/$name/manifest.json" | \
-            jq -ers --arg name "$name" '
-                select(length == 1) | .[0] | select(.backup_name == $name) |
-                .created_epoch | select(type == "number") |
-                select(. >= 0 and . <= 999999999999999 and . == floor) |
-                [.,$name] | @tsv' || die "unreadable or invalid manifest: $name"
+        rclone cat "$RCLONE_DESTINATION/basebackups/$name/manifest.json" | manifest_row "$name" || \
+            die "unreadable or invalid manifest: $name"
     done <<<"$names"
 }
 
@@ -102,8 +105,7 @@ publish() {
             ;;
         *) die "unsupported artifact layout: $layout" ;;
     esac
-    name="$(jq -ers 'select(length == 1) | .[0].backup_name |
-        select(type == "string" and test("^[A-Za-z0-9][A-Za-z0-9._-]*\\z"))' "$stage/manifest.json")" || die "invalid backup name"
+    name="$(manifest_row <"$stage/manifest.json" | cut -f2)" || die "invalid backup name or creation epoch"
     destination="${RCLONE_DESTINATION}/basebackups/${name}"
     names="$(manifest_names)" || return 1
     if grep -Fxq -- "$name" <<<"$names"; then

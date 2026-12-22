@@ -6,5 +6,8 @@ printf 'lock\n' >>"$tmp/calls"
 [[ $4 == -timeout=30s && $5 == -name=backmaster-test-axon && $6 == service/backmaster/test ]]
 [[ $(realpath "$7") == "$(cat "$tmp/expected-core")" && $8 == run && $9 == test && ${10} == --locked ]]
 [[ ! -e $tmp/contention ]] || exit 1
+if [[ -f $tmp/change-lock ]]; then
+    echo CONSUL_LOCK_KEY=service/backmaster/changed >>"$BACKMASTER_CONFIG_ROOT/instances.d/test.env"
+fi
 shift 6
 exec "$@"

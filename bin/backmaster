@@ -50,6 +50,7 @@ load_instance() {
 
     MAX_AGE_SECONDS="${MAX_AGE_SECONDS:-82800}"
     CONSUL_LOCK_KEY="${CONSUL_LOCK_KEY:-service/backmaster/${INSTANCE_NAME}}"
+    [[ "$CONSUL_LOCK_KEY" != -* && "$CONSUL_LOCK_KEY" =~ [^[:space:]] ]] || die "invalid CONSUL_LOCK_KEY"
     CONSUL_LOCK_TIMEOUT="${CONSUL_LOCK_TIMEOUT:-30s}"
     STAGING_ROOT="${STAGING_ROOT:-/var/lib/backmaster}"
     BACKMASTER_STATE_DIRECTORY="${STAGING_ROOT%/}/${INSTANCE_NAME}"
@@ -206,6 +207,8 @@ verify_ready_stage() (
     layout="$(jq -ers --arg name "${stage##*/}" --arg instance "$INSTANCE_NAME" --arg driver "$DRIVER" '
         select(length == 1) | .[0] |
         select(.backup_name + ".ready" == $name and (.backup_name | test("^[A-Za-z0-9][A-Za-z0-9._-]*\\z"))) |
+        select(.created_epoch | type == "number" and . >= 0 and . <= 999999999999999 and . == floor) |
+        select(.schema != 2 or (.created_epoch > 0 and .driver == $driver and .instance == $instance and (.node | type == "string" and length > 0))) |
         select((.instance // $instance) == $instance and (.driver // $driver) == $driver) |
         .artifact.layout // "files"' manifest.json)" || die "invalid_stage_manifest path=$stage"
     case "$layout" in
@@ -309,9 +312,20 @@ run_locked() {
 }
 
 run_instance() {
-    local instance="$1" option="${2:-}"
+    local instance="$1" option="${2:-}" request="${BACKMASTER_LOCK_REQUEST:-}"
     load_instance "$instance"; require_core_commands
-    case "$option" in --force) FORCE_BACKUP=1; export FORCE_BACKUP;; --locked) run_locked; return;; "") ;; *) die "unknown_argument argument=$option";; esac
+    case "$option" in
+        --force) FORCE_BACKUP=1; export FORCE_BACKUP ;;
+        --locked)
+            [[ "$request" == "$instance:$CONSUL_LOCK_KEY" ]] || die "missing or changed Consul lock request"
+            unset BACKMASTER_LOCK_REQUEST
+            run_locked
+            return
+            ;;
+        "") ;;
+        *) die "unknown_argument argument=$option" ;;
+    esac
+    export BACKMASTER_LOCK_REQUEST="$instance:$CONSUL_LOCK_KEY"
     log "level=info action=lock_acquire key=$CONSUL_LOCK_KEY"
     exec consul lock -child-exit-code -shell=false -timeout="$CONSUL_LOCK_TIMEOUT" \
         -name="backmaster-${INSTANCE_NAME}-${NODE_NAME}" "$CONSUL_LOCK_KEY" \

@@ -337,6 +337,20 @@ jq -n --argjson epoch "$retry_epoch" \
 TEST_UPLOAD_FAILURE='basebackups/retry-backup/payload/*' \
     expect_failure 1 'backup upload failed' run_exporter publish "$temporary/retry-stage"
 [[ ! -e "$TEST_REMOTE_OVERRIDE/basebackups/retry-backup/manifest.json" ]]
+# A partial local listing cannot be mistaken for the complete backup.
+cat >"$temporary/bin/find" <<'FIND'
+#!/usr/bin/env bash
+if [[ $1 == */retry-stage ]]; then
+    printf '%s\0' "$1/checksums.sha256"
+    exit 1
+fi
+exec /usr/bin/find "$@"
+FIND
+chmod +x "$temporary/bin/find"
+expect_failure 1 'stage enumeration or upload failed' run_exporter publish "$temporary/retry-stage"
+[[ ! -e $TEST_REMOTE_OVERRIDE/basebackups/retry-backup/manifest.json ]]
+[[ ! -e $TEST_REMOTE_OVERRIDE/catalogue/$retry_epoch/retry-backup.json ]]
+rm "$temporary/bin/find"
 TEST_UPLOAD_FAILURE='basebackups/retry-backup/manifest.json' \
     expect_failure 1 'backup manifest upload failed' run_exporter publish "$temporary/retry-stage"
 [[ ! -e "$TEST_REMOTE_OVERRIDE/catalogue/$retry_epoch/retry-backup.json" ]]

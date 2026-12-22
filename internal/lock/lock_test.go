@@ -1,9 +1,10 @@
 package lock
 
 import (
-	"github.com/Nodsoft/Backmaster/internal/config"
 	"strings"
 	"testing"
+
+	"github.com/Nodsoft/Backmaster/internal/config"
 )
 
 func TestLock(t *testing.T) {
@@ -15,6 +16,21 @@ func TestLock(t *testing.T) {
 	t.Setenv("CONSUL_HTTP_TOKEN", "example")
 	c.Env = map[string]string{"CONSUL_HTTP_ADDR": "desired"}
 	env := strings.Join(environment(c, true), "\n")
+	if !strings.Contains(env, "BACKMASTER_LOCK_REQUEST=test:key") {
+		t.Fatal("missing lock request")
+	}
+	t.Setenv("BACKMASTER_LOCK_REQUEST", "")
+	if CheckHandoff(c) == nil {
+		t.Fatal("direct lock bypass")
+	}
+	t.Setenv("BACKMASTER_LOCK_REQUEST", "test:key")
+	if err := CheckHandoff(c); err != nil {
+		t.Fatal(err)
+	}
+	c.LockKey = "other"
+	if CheckHandoff(c) == nil {
+		t.Fatal("lock key changed during acquisition")
+	}
 	if !strings.Contains(env, "CONSUL_HTTP_ADDR=desired") || strings.Contains(env, "ambient") || !strings.Contains(env, "FORCE_BACKUP=1") || !strings.Contains(env, "CONSUL_HTTP_TOKEN=example") {
 		t.Fatal("Consul precedence")
 	}

@@ -41,6 +41,8 @@ test-integration: build
 	bash tests/postgres-driver.bash
 	bash tests/rclone-exporter.bash
 	bash tests/azcopy-exporter.bash
+	BACKMASTER_BIN="$(BASH_CORE)" bash tests/integration/committed-name.bash
+	BACKMASTER_BIN="$(GO_CORE)" bash tests/integration/committed-name.bash
 	BACKMASTER_BIN="$(BASH_CORE)" bash tests/integration/lock.bash
 	BACKMASTER_BIN="$(GO_CORE)" bash tests/integration/lock.bash
 

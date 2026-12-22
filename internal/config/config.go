@@ -44,6 +44,12 @@ func parse(r io.Reader) (map[string]string, error) {
 		if !ok || !key.MatchString(k) || !valid {
 			return nil, fmt.Errorf("line %d: expected literal KEY=value", line)
 		}
+		// Literal values can still run startup code or enable tracing in
+		// the executable's interpreter before the plugin reads its policy.
+		switch k {
+		case "BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "LD_PRELOAD", "LD_AUDIT":
+			return nil, fmt.Errorf("line %d: unsupported process setting %s", line, k)
+		}
 		m[k] = val
 	}
 	return m, s.Err()
@@ -129,6 +135,9 @@ func Load(root, install, id string) (*Instance, error) {
 	c.State = filepath.Join(def("STAGING_ROOT", "/var/lib/backmaster"), id)
 	m["BACKMASTER_STATE_DIRECTORY"] = c.State
 	c.LockKey = def("CONSUL_LOCK_KEY", "service/backmaster/"+id)
+	if strings.HasPrefix(c.LockKey, "-") || strings.TrimSpace(c.LockKey) == "" {
+		return nil, errors.New("invalid CONSUL_LOCK_KEY")
+	}
 	c.Timeout = def("CONSUL_LOCK_TIMEOUT", "30s")
 	if d, e := time.ParseDuration(c.Timeout); e != nil || d < 0 {
 		return nil, errors.New("invalid CONSUL_LOCK_TIMEOUT")

@@ -122,6 +122,15 @@ grep -qx malformed "$parent/legacy.ready/manifest.json"
 cp "$fixtures/legacy.json" "$parent/legacy.ready/manifest.json"
 echo sample >"$parent/legacy.ready/payload/data"
 (cd "$parent/legacy.ready" && sha256sum payload/data >checksums.sha256)
+jq '.created_epoch="yesterday"' "$fixtures/legacy.json" >"$parent/legacy.ready/manifest.json"
+expect_status 1 run test
+expect_calls lock
+[[ -d $parent/legacy.ready ]]
+jq '.schema=2 | del(.created_epoch)' "$fixtures/legacy.json" >"$parent/legacy.ready/manifest.json"
+expect_status 1 run test
+expect_calls lock
+[[ -d $parent/legacy.ready ]]
+cp "$fixtures/legacy.json" "$parent/legacy.ready/manifest.json"
 expect_status 0 run test
 expect_calls lock 'exporter publish' 'exporter retain'
 cmp "$fixtures/legacy.json" "$tmp/remote/manifest.json"

@@ -9,6 +9,11 @@ import (
 )
 
 func TestAssignments(t *testing.T) {
+	for _, k := range []string{"BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "LD_PRELOAD", "LD_AUDIT"} {
+		if _, err := parse(strings.NewReader(k + "=sensitive")); err == nil || strings.Contains(err.Error(), "sensitive") {
+			t.Errorf("unsafe startup setting %s", k)
+		}
+	}
 	for in, want := range map[string]string{
 		"A=abc#def": "abc#def", " A='a b # $1'  # note": "a b # $1", `A="bar \"a\" \\ \$"`: `bar "a" \ $`,
 		`A=two\ words`: "two words", "A=1\r\nA=\n": "", "A= # ignored": "", `A="x\ny"`: `x\ny`,

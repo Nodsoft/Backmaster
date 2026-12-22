@@ -47,7 +47,7 @@ case "$command" in
         ;;
     lsjson)
         root="$(map_path "$1")"
-        find "$root" -mindepth 2 -maxdepth 2 -type f -name manifest.json -printf '%P\n' | jq -Rn '[inputs | {Path:.}]'
+        find "$root/basebackups" -mindepth 2 -maxdepth 2 -type f -name manifest.json -printf 'basebackups/%P\n' | jq -Rn '[inputs | {Path:.}]'
         [[ ! -e $TEST_REMOTE/fail-listing ]] || exit 5
         ;;
     cat) cat "$(map_path "$1")" ;;
@@ -89,6 +89,13 @@ if run_exporter publish "$TMP/replacement" 2>"$TMP/err"; then exit 1; fi
 grep -q 'already committed' "$TMP/err"
 diff -r "$TMP/stage" "$backup"
 [[ ! -s "$TMP/log" ]]
+
+for epoch in null '"100"' -1 1.5 1000000000000000; do
+    jq --argjson epoch "$epoch" '.backup_name="invalid-time" | .created_epoch=$epoch' \
+        "$TMP/stage/manifest.json" >"$TMP/replacement/manifest.json"
+    if run_exporter publish "$TMP/replacement" 2>"$TMP/err"; then exit 1; fi
+    [[ ! -s $TMP/log && ! -e $TMP/remote/bucket/basebackups/invalid-time ]]
+done
 
 for serial in 008 009 010; do
     name="2026-09-10-$serial-axon"

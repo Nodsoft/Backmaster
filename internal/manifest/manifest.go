@@ -76,7 +76,9 @@ func Read(data []byte) (Manifest, error) {
 			return m, err
 		}
 	}
-	if m.Schema < 0 || m.Schema > 2 || !validName.MatchString(m.Name) || m.Epoch < 0 {
+	if m.Schema < 0 || m.Schema > 2 || !validName.MatchString(m.Name) ||
+		root["created_epoch"] == nil || string(root["created_epoch"]) == "null" ||
+		m.Epoch < 0 || m.Epoch > 999999999999999 {
 		return m, errors.New("invalid manifest metadata")
 	}
 	if m.Schema == 2 && (m.Instance == "" || m.Driver == "" || m.Node == "" || m.Epoch == 0) {

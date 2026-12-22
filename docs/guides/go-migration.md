@@ -30,6 +30,10 @@ signs and backticks. Use explicit absolute paths. Replace variable expansions,
 command substitutions, functions, redirects, export statements and multiline
 Shell expressions with literal values **in instance files**. Component policy
 and secret files continue to be loaded by their plugins, in that order.
+The Go checker rejects interpreter startup and tracing settings
+(`BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`) and loader hooks
+(`LD_PRELOAD`, `LD_AUDIT`) in instance files. Use trusted configuration
+files and keep write access restricted to administrators.
 
 The Go runner passes instance assignments, computed defaults and executable
 paths, state and configuration roots, PATH, home, locale, user, temporary,
