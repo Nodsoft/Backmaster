@@ -9,7 +9,7 @@ An instance joins one driver to one exporter. Its name is the filename below
 `/etc/backmaster/instances.d` without `.env` and must contain lowercase letters,
 digits, and hyphens.
 
-Configuration files are sourced as shell environment files. Use simple
+The Bash core sources instance files. The [Go core](go-migration.md) reads literal assignments. Shell plugins continue to source their own policy and credential files. Use simple
 `KEY=value` assignments, quote values containing spaces, and do not place
 untrusted content in them. Credential file loading, permissions, and rotation
 are covered in [Secrets and credentials](secrets.md).

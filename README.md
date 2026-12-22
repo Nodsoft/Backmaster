@@ -25,6 +25,39 @@ require changing the core.
 | Write a driver | [Driver contract](docs/drivers/index.md) |
 | Write an exporter | [Exporter contract](docs/exporters/index.md) |
 
+## Go core and tests
+
+The migration package includes a Go canary alongside the default Bash CLI.
+Read the [operational migration and rollback guide](docs/guides/go-migration.md)
+and [executable protocol v1](protocol/v1/README.md) before enabling a canary.
+
+On Linux, use Go 1.26+, GNU Make, Bash, jq, coreutils, zip, unzip, tar,
+gzip, xz and zstd. Run `make test` to build `dist/backmaster-go` and
+exercise unit tests and both implementations of the executable contract.
+
+| Command | Checks |
+| --- | --- |
+| `make lint test-unit` | gofmt, vet, ShellCheck and Go tests |
+| `make coverage` | 85% overall and 90% for each of configuration, policy, manifests and orchestration |
+| `make test-contract` | Bash and Go argument, environment, CLI, staging, naming and archive compatibility |
+| `make test-integration` | Real Consul lock contention, driver and exporter boundaries |
+| `make test-recovery` | Interrupted writes and retries in both directions, including AzCopy catalogue failure |
+| `make test-e2e` | PostgreSQL logical restore after an interrupted Go publication resumed by Bash |
+| `make test-packaging` | Native Debian package layout and executable checks, optionally with `CORE_DEFAULT=go` |
+| `make test-fuzz FUZZTIME=30s` | Config, CLI, manifest and numeric response fuzz targets |
+| `make test-full` | Full local qualification, including physical recovery and both core directions |
+
+For real backups and restores, see [E2E prerequisites and Compose instructions](tests/e2e/README.md).
+The full local suite additionally needs ShellCheck, a C compiler for race detection and Debian packaging tools.
+Set `CORE` and `OTHER` to absolute binary paths to choose the E2E producer
+and recovery core. Keep a test reproducing each regression with its fix.
+
+CI runs the pull request suites, race detection and native or emulated CLI tests
+for amd64, arm64 and armhf. Scheduled and release qualification adds live storage
+and the longer restore matrix. Missing required credentials fail that job.
+Only select the repository variable `BACKMASTER_CORE_DEFAULT=go` after the
+documented promotion gates have passed.
+
 ## Five-minute overview
 
 Install the complete bundled flow after configuring the Nodsoft APT repository:

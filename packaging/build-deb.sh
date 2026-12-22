@@ -5,6 +5,7 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
 readonly OUT_DIR="${OUT_DIR:-${ROOT}/dist}"
 readonly ARCH="${ARCH:-$(dpkg --print-architecture)}"
+readonly CORE_DEFAULT="${CORE_DEFAULT:-bash}"
 readonly BUILD_ROOT="${PKGROOT:-${ROOT}/pkgroot}"
 
 VERSION="${VERSION:-}"
@@ -19,6 +20,13 @@ fi
 [[ "$VERSION" =~ ^[0-9][0-9A-Za-z.+:~-]*$ ]] || { echo "Invalid Debian version: $VERSION" >&2; exit 64; }
 [[ "$ARCH" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "Invalid Debian architecture: $ARCH" >&2; exit 64; }
 
+case "$ARCH" in
+    amd64|arm64) export GOARCH="$ARCH" ;;
+    armhf) export GOARCH=arm GOARM=7 ;;
+    *) echo "Unsupported core architecture: $ARCH" >&2; exit 64 ;;
+esac
+case "$CORE_DEFAULT" in bash|go) ;; *) echo 'CORE_DEFAULT must be bash or go' >&2; exit 64 ;; esac
+
 readonly MAINTAINER="Nodsoft Systems <packages@nodsoft.net>"
 readonly CORE_PACKAGE="backmaster-core"
 readonly DRIVER_PACKAGE="backmaster-driver-postgres"
@@ -27,6 +35,10 @@ readonly AZCOPY_EXPORTER_PACKAGE="backmaster-exporter-azcopy"
 readonly META_PACKAGE="backmaster"
 
 package_root() { printf '%s/%s\n' "$BUILD_ROOT" "$1"; }
+
+package_arch() {
+    if [[ $1 == "$CORE_PACKAGE" ]]; then printf '%s' "$ARCH"; else printf all; fi
+}
 
 write_control() {
     local package="$1" depends="$2" description="$3" long_description="$4" extra_fields="${5:-}"
@@ -37,7 +49,7 @@ Package: $package
 Version: $VERSION
 Section: admin
 Priority: optional
-Architecture: $ARCH
+Architecture: $(package_arch "$package")
 Maintainer: $MAINTAINER
 Depends: $depends
 EOF
@@ -53,7 +65,7 @@ EOF
 build_package() {
     local package="$1" root deb_path
     root="$(package_root "$package")"
-    deb_path="${OUT_DIR}/${package}_${VERSION}_${ARCH}.deb"
+    deb_path="${OUT_DIR}/${package}_${VERSION}_$(package_arch "$package").deb"
     dpkg-deb --root-owner-group --build "$root" "$deb_path"
     printf 'Built: %s\n' "$deb_path"
 }
@@ -79,7 +91,21 @@ install -d -m 0755 \
     "$core_root/etc/backmaster/instances.d" \
     "$core_root/etc/backmaster/drivers.d" \
     "$core_root/etc/backmaster/exporters.d"
-install -m 0755 "$ROOT/bin/backmaster" "$core_root/usr/bin/backmaster"
+install -d -m 0755 "$core_root/usr/lib/backmaster/compat"
+bash_core="$core_root/usr/lib/backmaster/compat/backmaster-bash"
+install -m 0755 "$ROOT/bin/backmaster" "$bash_core"
+sed -i "s|@BACKMASTER_VERSION@|${VERSION}|g" "$bash_core"
+(
+    cd "$ROOT"
+    GOOS=linux CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$VERSION" \
+        -o "$core_root/usr/bin/backmaster-go" ./cmd/backmaster
+)
+if [[ $CORE_DEFAULT == go ]]; then
+    mv "$core_root/usr/bin/backmaster-go" "$core_root/usr/bin/backmaster"
+    ln -s backmaster "$core_root/usr/bin/backmaster-go"
+else
+    ln -s ../lib/backmaster/compat/backmaster-bash "$core_root/usr/bin/backmaster"
+fi
 install -m 0644 "$ROOT/systemd/"*.service "$ROOT/systemd/"*.timer \
     "$core_root/usr/lib/systemd/system/"
 for unit in backmaster@.service backmaster-health@.service; do
@@ -102,7 +128,7 @@ install -m 0644 \
     "$core_root/usr/share/doc/$CORE_PACKAGE/guides/"
 printf 'u backmaster - "Backmaster backup orchestrator" /var/lib/backmaster -\n' \
     >"$core_root/usr/lib/sysusers.d/backmaster.conf"
-sed -i "s|@BACKMASTER_VERSION@|${VERSION}|g" "$core_root/usr/bin/backmaster"
+install -m 0644 "$ROOT/docs/guides/go-migration.md" "$core_root/usr/share/doc/$CORE_PACKAGE/guides/"
 write_control "$CORE_PACKAGE" \
     "bash (>= 4.4), consul, coreutils, findutils, gzip, jq, systemd, tar, xz-utils, zip, zstd" \
     "modular fleet backup orchestrator core" \

@@ -8,10 +8,15 @@ readonly temporary
 trap 'rm -rf -- "$temporary"' EXIT
 
 readonly version="0.1.0-package-test"
-VERSION="$version" ARCH=all OUT_DIR="$temporary/dist" PKGROOT="$temporary/pkgroot" \
+arch=${ARCH:-$(dpkg --print-architecture)}
+VERSION="$version" ARCH="$arch" OUT_DIR="$temporary/dist" PKGROOT="$temporary/pkgroot" \
     "$ROOT/packaging/build-deb.sh" >/dev/null
 
-package_path() { printf '%s/dist/%s_%s_all.deb\n' "$temporary" "$1" "$version"; }
+package_path() {
+    local target=all
+    if [[ $1 == backmaster-core ]]; then target=$arch; fi
+    printf '%s/dist/%s_%s_%s.deb\n' "$temporary" "$1" "$version" "$target"
+}
 field() { dpkg-deb --field "$(package_path "$1")" "$2"; }
 contents() { dpkg-deb --contents "$(package_path "$1")"; }
 
@@ -20,6 +25,11 @@ packages=(backmaster backmaster-core backmaster-driver-postgres \
 for package in "${packages[@]}"; do
     [[ -f "$(package_path "$package")" ]] || { echo "missing package: $package" >&2; exit 1; }
     [[ "$(field "$package" Version)" == "$version" ]]
+done
+
+[[ "$(field backmaster-core Architecture)" == "$arch" ]]
+for pkg in backmaster backmaster-driver-postgres backmaster-exporter-{rclone,azcopy}; do
+    [[ "$(field "$pkg" Architecture)" == all ]]
 done
 
 [[ "$(field backmaster Depends)" == \
@@ -38,7 +48,7 @@ done
 [[ "$(field backmaster-driver-postgres Replaces)" == "backmaster (<< $version)" ]]
 [[ "$(field backmaster-exporter-rclone Replaces)" == "backmaster (<< $version)" ]]
 
-contents backmaster-core | grep '/usr/bin/backmaster$' >/dev/null
+contents backmaster-core | grep '/usr/bin/backmaster\( -> .*\)\?$' >/dev/null
 for unit in backmaster@.service backmaster-health@.service; do
     contents backmaster-core | grep -F "/usr/lib/systemd/system/$unit.d/10-hardening.conf" >/dev/null
 done
@@ -65,13 +75,13 @@ fi
 contents backmaster-driver-postgres | grep '/usr/lib/backmaster/drivers/postgres/driver$' >/dev/null
 contents backmaster-driver-postgres | grep '/usr/share/doc/backmaster-driver-postgres/drivers/postgresql.md$' >/dev/null
 contents backmaster-driver-postgres | grep '/usr/share/doc/backmaster-driver-postgres/guides/postgres-restore.md$' >/dev/null
-if contents backmaster-driver-postgres | grep '/usr/bin/backmaster$' >/dev/null; then
+if contents backmaster-driver-postgres | grep '/usr/bin/backmaster\( -> .*\)\?$' >/dev/null; then
     echo "backmaster-driver-postgres unexpectedly contains the core CLI" >&2
     exit 1
 fi
 contents backmaster-exporter-rclone | grep '/usr/lib/backmaster/exporters/rclone/exporter$' >/dev/null
 contents backmaster-exporter-rclone | grep '/usr/share/doc/backmaster-exporter-rclone/exporters/rclone.md$' >/dev/null
-if contents backmaster-exporter-rclone | grep '/usr/bin/backmaster$' >/dev/null; then
+if contents backmaster-exporter-rclone | grep '/usr/bin/backmaster\( -> .*\)\?$' >/dev/null; then
     echo "backmaster-exporter-rclone unexpectedly contains the core CLI" >&2
     exit 1
 fi
@@ -83,7 +93,7 @@ contents backmaster-exporter-azcopy | grep '/usr/lib/backmaster/exporters/azcopy
 contents backmaster-exporter-azcopy | grep '/usr/share/doc/backmaster-exporter-azcopy/exporters/azcopy.md$' >/dev/null
 contents backmaster-exporter-azcopy | grep '/azcopy.env.example$' >/dev/null
 contents backmaster-exporter-azcopy | grep '/azcopy.secrets.env.example$' >/dev/null
-if contents backmaster-exporter-azcopy | grep '/usr/bin/backmaster$' >/dev/null; then
+if contents backmaster-exporter-azcopy | grep '/usr/bin/backmaster\( -> .*\)\?$' >/dev/null; then
     echo "backmaster-exporter-azcopy unexpectedly contains the core CLI" >&2
     exit 1
 fi
@@ -101,6 +111,15 @@ for unit in backmaster@.service backmaster-health@.service; do
     cmp "$ROOT/systemd/hardening.conf" \
         "$extract_root/usr/lib/systemd/system/$unit.d/10-hardening.conf"
 done
-[[ "$("$extract_root/usr/bin/backmaster" --version)" == "backmaster $version" ]]
+for exe in bin/backmaster bin/backmaster-go lib/backmaster/compat/backmaster-bash; do
+    [[ "$("$extract_root/usr/$exe" --version)" == "backmaster $version" ]]
+done
+if [[ ${CORE_DEFAULT:-bash} == go ]]; then
+    [[ ! -L "$extract_root/usr/bin/backmaster" ]]
+else
+    cmp "$extract_root/usr/bin/backmaster" "$extract_root/usr/lib/backmaster/compat/backmaster-bash"
+fi
+BACKMASTER_BIN="$extract_root/usr/bin/backmaster" OTHER_BIN="$extract_root/usr/lib/backmaster/compat/backmaster-bash" \
+    bash "$ROOT/tests/recovery/run.bash"
 
 echo "Debian package split tests passed"

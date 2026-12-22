@@ -94,10 +94,10 @@ credentials, follow the ownership and permission model in
 
 ## Build packages locally
 
-On a Debian-compatible build host with `dpkg-deb`:
+On a Debian-compatible build host with `dpkg-deb` and Go 1.26 or newer, build the native core (`amd64`, `arm64` or `armhf`) and architecture-independent plugins. See [Go migration](go-migration.md) before changing the default.
 
 ```bash
-VERSION=0.1.0 ARCH=all ./packaging/build-deb.sh
+VERSION=0.1.0 ARCH="$(dpkg --print-architecture)" ./packaging/build-deb.sh
 ```
 
 The output directory defaults to `dist/` and contains the core, PostgreSQL

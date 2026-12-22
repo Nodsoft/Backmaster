@@ -19,28 +19,40 @@ jobs:
         uses: dotnet/nbgv@f088059084cb5d872e9d1a994433ca6440c2bf72 # v0.4.2
         id: nbgv
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
       - name: Build Debian packages
         env:
           VERSION: ${{ steps.nbgv.outputs.semver2 }}
           OUT_DIR: dist
-          ARCH: all
-        run: ./packaging/build-deb.sh
+          CORE_DEFAULT: ${{ vars.BACKMASTER_CORE_DEFAULT || 'bash' }}
+        run: |
+          for arch in amd64 arm64 armhf; do
+            ARCH="$arch" ./packaging/build-deb.sh
+          done
 
       - name: Inspect Debian packages
         run: |
           set -euo pipefail
           mapfile -t packages < <(find dist -maxdepth 1 -type f -name '*.deb' -print | sort)
-          test "${#packages[@]}" -eq 5
+          plugins=(drivers/*/driver exporters/*/exporter)
+          test "${#packages[@]}" -eq "$((4 + ${#plugins[@]}))"
           for package in "${packages[@]}"; do
             dpkg-deb --info "$package"
             dpkg-deb --contents "$package"
           done
           package_root="$(mktemp -d)"
           for package in "${packages[@]}"; do
-            dpkg-deb --extract "$package" "$package_root"
+            case "$package" in
+              *_all.deb|*_amd64.deb) dpkg-deb --extract "$package" "$package_root" ;;
+            esac
           done
           test "$("$package_root/usr/bin/backmaster" --version)" = \
             "backmaster ${{ steps.nbgv.outputs.semver2 }}"
+          test "$("$package_root/usr/bin/backmaster-go" --version)" = "backmaster ${{ steps.nbgv.outputs.semver2 }}"
           test -x "$package_root/usr/lib/backmaster/drivers/postgres/driver"
           test -x "$package_root/usr/lib/backmaster/exporters/rclone/exporter"
           test -x "$package_root/usr/lib/backmaster/exporters/azcopy/exporter"
