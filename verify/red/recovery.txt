@@ -1,0 +1,6 @@
+--- FAIL: TestRecovery (0.00s)
+    orchestrator_test.go:128: step 1: &{cancel:<nil> pending:{Name: Path:} trace:[pending latest hostname serial prepare seal publish remove retain] fail: latest:0 prepares:2} <nil>
+FAIL
+FAIL	github.com/Nodsoft/Backmaster/internal/orchestrator	0.004s
+ok  	github.com/Nodsoft/Backmaster/internal/policy	0.002s
+FAIL

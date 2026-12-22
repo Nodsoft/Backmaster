@@ -337,6 +337,20 @@ jq -n --argjson epoch "$retry_epoch" \
 TEST_UPLOAD_FAILURE='basebackups/retry-backup/payload/*' \
     expect_failure 1 'backup upload failed' run_exporter publish "$temporary/retry-stage"
 [[ ! -e "$TEST_REMOTE_OVERRIDE/basebackups/retry-backup/manifest.json" ]]
+# A partial local listing cannot be mistaken for the complete backup.
+cat >"$temporary/bin/find" <<'FIND'
+#!/usr/bin/env bash
+if [[ $1 == */retry-stage ]]; then
+    printf '%s\0' "$1/checksums.sha256"
+    exit 1
+fi
+exec /usr/bin/find "$@"
+FIND
+chmod +x "$temporary/bin/find"
+expect_failure 1 'stage enumeration or upload failed' run_exporter publish "$temporary/retry-stage"
+[[ ! -e $TEST_REMOTE_OVERRIDE/basebackups/retry-backup/manifest.json ]]
+[[ ! -e $TEST_REMOTE_OVERRIDE/catalogue/$retry_epoch/retry-backup.json ]]
+rm "$temporary/bin/find"
 TEST_UPLOAD_FAILURE='basebackups/retry-backup/manifest.json' \
     expect_failure 1 'backup manifest upload failed' run_exporter publish "$temporary/retry-stage"
 [[ ! -e "$TEST_REMOTE_OVERRIDE/catalogue/$retry_epoch/retry-backup.json" ]]
@@ -345,8 +359,15 @@ TEST_UPLOAD_FAILURE='catalogue/*' expect_failure 1 'catalogue publication failed
 [[ "$(run_exporter latest-epoch)" == "$new_epoch" ]]
 [[ -s "$TEST_REMOTE_OVERRIDE/basebackups/retry-backup/manifest.json" ]]
 export TEST_UNREADABLE="basebackups/$old_name/*"
+: >"$temporary/log"
 run_exporter publish "$temporary/retry-stage" >/dev/null
 run_exporter publish "$temporary/retry-stage" >/dev/null # Idempotent retry.
+echo different >"$temporary/retry-stage/checksums.sha256"
+expect_failure 1 'committed payload differs' run_exporter publish "$temporary/retry-stage"
+if grep -q '^PUT .*/basebackups/' "$temporary/log"; then
+    echo "retry overwrote a committed backup" >&2
+    exit 1
+fi
 [[ "$(run_exporter latest-epoch)" == "$retry_epoch" ]]
 jq '.created_epoch+=1' "$temporary/retry-stage/manifest.json" >"$temporary/changed-manifest"
 cp "$temporary/changed-manifest" "$temporary/retry-stage/manifest.json"
@@ -378,7 +399,7 @@ cat >"$temporary/core/install/drivers/fake/driver" <<'DRIVER'
 #!/usr/bin/env bash
 set -eu
 [[ "$1" == prepare ]] || exit 64
-printf 'prepared\n' >>"$TEST_DRIVER_CALLS"
+printf 'prepared\n' >>"$DRIVER_CONFIG"
 printf 'dump\n' >"$2/dump"
 DRIVER
 cat >"$temporary/bin/consul" <<'CONSUL'
@@ -397,26 +418,45 @@ INSTANCE_NAME=test
 NODE_NAME=axon
 DRIVER=fake
 EXPORTER=azcopy
-EXPORTER_CONFIG=$temporary/config.env
+DRIVER_CONFIG=$temporary/core/driver-calls
+EXPORTER_CONFIG=$temporary/core/exporter.env
 STAGING_ROOT=$temporary/core/staging
 BACKUP_NAME_MODE=daily-serial
 BACKUP_NAME_SUFFIX_MODE=none
 CONFIG
 printf '{"backup_name":"old-archive","created_epoch":1}\n' \
     >"$temporary/core/remote/basebackups/old-archive/manifest.json"
+cp "$temporary/config.env" "$temporary/core/exporter.env"
+cat >>"$temporary/core/exporter.env" <<CONFIG
+TEST_REMOTE=$temporary/core/remote
+TEST_LOG=$temporary/log
+TEST_STATE=$temporary/core/staging/test
+TEST_UNREADABLE=basebackups/old-archive/manifest.json
+TEST_UPLOAD_FAILURE='catalogue/*'
+CONFIG
+core=${BACKMASTER_BIN:-$ROOT/bin/backmaster}
 run_core() {
-    TEST_REMOTE="$temporary/core/remote" TEST_LOG="$temporary/log" \
-        TEST_STATE="$temporary/core/staging/test" TEST_DRIVER_CALLS="$temporary/core/driver-calls" \
-        PATH="$temporary/bin:$PATH" BACKMASTER_CONFIG_ROOT="$temporary/core/config" \
-        BACKMASTER_INSTALL_ROOT="$temporary/core/install" "$ROOT/bin/backmaster" run test "$@"
+    PATH="$temporary/bin:$PATH" BACKMASTER_CONFIG_ROOT="$temporary/core/config" \
+        BACKMASTER_INSTALL_ROOT="$temporary/core/install" "$core" run test "$@"
 }
-export TEST_UNREADABLE=basebackups/old-archive/manifest.json
-TEST_UPLOAD_FAILURE='catalogue/*' expect_failure 1 'catalogue publication failed' run_core --force
+expect_failure 1 'catalogue publication failed' run_core --force
 ready="$(find "$temporary/core/staging/test" -maxdepth 1 -name '*.ready' -type d -print -quit)"
 [[ -n "$ready" && -s "$ready/manifest.json" && -s "$ready/payload/dump" ]]
-run_core "" >/dev/null
+name=$(jq -er .backup_name "$ready/manifest.json")
+epoch=$(jq -er .created_epoch "$ready/manifest.json")
+cp "$ready/manifest.json" "$temporary/pending.json"
+cmp "$temporary/pending.json" "$temporary/core/remote/basebackups/$name/manifest.json"
+sed -i '/^TEST_UPLOAD_FAILURE=/d' "$temporary/core/exporter.env"
+core=${OTHER_BIN:-$core}
+mv "$ready/payload/dump" "$temporary/saved-dump"
+expect_failure 1 'stage_integrity_failed' run_core --force
+[[ -d $ready && ! -e $temporary/core/remote/catalogue/$epoch/$name.json ]]
+mv "$temporary/saved-dump" "$ready/payload/dump"
+run_core --force >/dev/null
 [[ ! -e "$ready" && "$(wc -l <"$temporary/core/driver-calls")" == 1 ]]
-run_core "" | grep -q 'result=skipped reason=fresh_backup_exists'
+cmp "$temporary/pending.json" "$temporary/core/remote/catalogue/$epoch/$name.json"
+(cd "$temporary/core/remote/basebackups/$name" && sha256sum --check checksums.sha256)
+run_core | grep -q 'result=skipped reason=fresh_backup_exists'
 [[ "$(wc -l <"$temporary/core/driver-calls")" == 1 ]]
 
 echo "AzCopy exporter tests passed"

@@ -38,19 +38,45 @@ load_config() {
         die "HEALTHCHECK_MAX_AGE_SECONDS must be a non-negative integer"
 }
 
+manifest_names() {
+    local listing
+    # A process substitution loses a failed listing's status. Never use a
+    # partial catalogue for name allocation, freshness or destructive retention.
+    # A provisioned destination can be empty on the very first backup.
+    # List from its root so a missing basebackups/ is a successful empty
+    # listing and every transport error is a failure.
+    listing="$(rclone lsjson "$RCLONE_DESTINATION" --recursive --files-only \
+        --include '/basebackups/*/manifest.json')" || die "backup listing failed"
+    jq -rs '
+        if length != 1 or (.[0] | type) != "array" then error("invalid listing") else .[0][] end |
+        .Path | if test("^basebackups/[A-Za-z0-9][A-Za-z0-9._-]*/manifest[.]json\\z")
+        then split("/")[1] else error("invalid manifest path") end' <<<"$listing" || die "invalid backup listing"
+}
+
+# The marker accepted at publication must also be readable by the catalogue.
+manifest_row() {
+    jq -ers --arg expected "${1:-}" '
+        select(length == 1) | .[0] |
+        .backup_name as $name | select($name | type == "string" and test("^[A-Za-z0-9][A-Za-z0-9._-]*\\z")) |
+        select($expected == "" or $expected == $name) |
+        .created_epoch | select(type == "number") |
+        select(. >= 0 and . <= 999999999999999 and . == floor) |
+        [.,$name] | @tsv'
+}
+
 manifest_rows() {
-    local item path
-    while IFS= read -r item; do
-        path="$(jq -r '.Path' <<<"$item")"
-        rclone cat "${RCLONE_DESTINATION}/basebackups/${path}" | \
-            jq -r '[.created_epoch,.backup_name] | @tsv'
-    done < <(rclone lsjson "${RCLONE_DESTINATION}/basebackups" --recursive --files-only \
-        --include '*/manifest.json' | jq -c '.[]')
+    local names name
+    names="$(manifest_names)" || return 1
+    while IFS= read -r name; do
+        [[ -n "$name" ]] || continue
+        rclone cat "$RCLONE_DESTINATION/basebackups/$name/manifest.json" | manifest_row "$name" || \
+            die "unreadable or invalid manifest: $name"
+    done <<<"$names"
 }
 
 latest_epoch() {
     local latest
-    latest="$(manifest_rows | cut -f1 | sort -n | tail -1)"
+    latest="$(manifest_rows | cut -f1 | sort -n | tail -1)" || return 1
     [[ -n "$latest" ]] || exit 3
     printf '%s\n' "$latest"
 }
@@ -58,12 +84,12 @@ latest_epoch() {
 next_serial() {
     local day="$1" latest
     [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "invalid serial date: $day"
-    latest="$(manifest_rows | cut -f2 | sed -nE "s/^${day}-([0-9]+)(-|$).*/\\1/p" | sort -n | tail -1)"
-    printf '%d\n' "$(( ${latest:-0} + 1 ))"
+    latest="$(manifest_names | sed -nE "s/^${day}-([0-9]+)(-|$).*/\\1/p" | sort -n | tail -1)" || return 1
+    printf '%d\n' "$(( 10#${latest:-0} + 1 ))"
 }
 
 publish() {
-    local stage="$1" name destination layout archive expected actual
+    local stage="$1" name destination layout archive expected actual names
     [[ -r "$stage/manifest.json" ]] || die "invalid stage: $stage"
     layout="$(jq -er '.artifact.layout // "files"' "$stage/manifest.json")" || die "invalid stage manifest: $stage"
     case "$layout" in
@@ -79,9 +105,21 @@ publish() {
             ;;
         *) die "unsupported artifact layout: $layout" ;;
     esac
-    name="$(jq -er '.backup_name' "$stage/manifest.json")"
+    name="$(manifest_row <"$stage/manifest.json" | cut -f2)" || die "invalid backup name or creation epoch"
     destination="${RCLONE_DESTINATION}/basebackups/${name}"
-    rclone copy "$stage" "$destination" --exclude '/manifest.json'
+    names="$(manifest_names)" || return 1
+    if grep -Fxq -- "$name" <<<"$names"; then
+        # An interrupted acknowledgement can leave a committed backup.
+        # A files manifest alone does not identify its payload.
+        rclone cat "$destination/manifest.json" | cmp -s "$stage/manifest.json" - || \
+            die "backup name already committed with a different or unreadable manifest: $name"
+        if [[ "$layout" == files ]]; then
+            rclone cat "$destination/checksums.sha256" | cmp -s "$stage/checksums.sha256" - || \
+                die "committed payload differs or is unreadable: $name"
+        fi
+        return 0
+    fi
+    rclone copy "$stage" "$destination" --exclude '/manifest.json' --ignore-times
     rclone copyto "$stage/manifest.json" "$destination/manifest.json"
 }
 

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+tmp=$(dirname "$(dirname "$0")")
+printf 'lock\n' >>"$tmp/calls"
+[[ $# == 10 && $1 == lock && $2 == -child-exit-code && $3 == -shell=false ]]
+[[ $4 == -timeout=30s && $5 == -name=backmaster-test-axon && $6 == service/backmaster/test ]]
+[[ $(realpath "$7") == "$(cat "$tmp/expected-core")" && $8 == run && $9 == test && ${10} == --locked ]]
+[[ ! -e $tmp/contention ]] || exit 1
+if [[ -f $tmp/change-lock ]]; then
+    echo CONSUL_LOCK_KEY=service/backmaster/changed >>"$BACKMASTER_CONFIG_ROOT/instances.d/test.env"
+fi
+shift 6
+exec "$@"

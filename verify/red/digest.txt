@@ -1,0 +1,5 @@
+--- FAIL: TestSeal (0.00s)
+    archive_test.go:37: {archive zip backup.zip 0x145aca908190 6ee5718ae612c34c0cf4212302981bea3e659453119e98f12ca27f68069810b3x} <nil>
+FAIL
+FAIL	github.com/Nodsoft/Backmaster/internal/archive	0.007s
+FAIL

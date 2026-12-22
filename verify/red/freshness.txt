@@ -1,0 +1,6 @@
+--- FAIL: TestPolicy (0.00s)
+    policy_test.go:12: 1
+    policy_test.go:16: zero max age
+FAIL
+FAIL	github.com/Nodsoft/Backmaster/internal/policy	0.003s
+FAIL

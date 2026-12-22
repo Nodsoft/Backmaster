@@ -1,0 +1,5 @@
+--- FAIL: TestStore (0.02s)
+    stage_test.go:59: corrupt payload
+FAIL
+FAIL	github.com/Nodsoft/Backmaster/internal/stage	0.022s
+FAIL

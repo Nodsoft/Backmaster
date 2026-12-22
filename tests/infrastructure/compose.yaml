@@ -1,0 +1,8 @@
+services:
+  qualification:
+    build: .
+    network_mode: none
+    volumes:
+      - ../..:/src:ro
+    environment:
+      E2E_FULL: "${E2E_FULL:-0}"

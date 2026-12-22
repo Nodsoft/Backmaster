@@ -50,6 +50,7 @@ load_instance() {
 
     MAX_AGE_SECONDS="${MAX_AGE_SECONDS:-82800}"
     CONSUL_LOCK_KEY="${CONSUL_LOCK_KEY:-service/backmaster/${INSTANCE_NAME}}"
+    [[ "$CONSUL_LOCK_KEY" != -* && "$CONSUL_LOCK_KEY" =~ [^[:space:]] ]] || die "invalid CONSUL_LOCK_KEY"
     CONSUL_LOCK_TIMEOUT="${CONSUL_LOCK_TIMEOUT:-30s}"
     STAGING_ROOT="${STAGING_ROOT:-/var/lib/backmaster}"
     BACKMASTER_STATE_DIRECTORY="${STAGING_ROOT%/}/${INSTANCE_NAME}"
@@ -191,9 +192,49 @@ is_fresh() {
 
 ready_stage() {
     local parent="${STAGING_ROOT}/${INSTANCE_NAME}"
-    [[ -d "$parent" ]] || return 1
-    find "$parent" -mindepth 1 -maxdepth 1 -type d -name '*.ready' -print -quit
+    [[ -e "$parent" ]] || return 0
+    [[ -d "$parent" ]] || die "staging_parent_not_directory path=$parent"
+    find "$parent/" -mindepth 1 -maxdepth 1 -name '*.ready' -print -quit
 }
+
+# A rollback may encounter a Go stage or an interrupted Bash upload.
+# Recompute the file set without opening paths supplied by the checksum file.
+verify_ready_stage() (
+    local stage="$1" layout expected actual unexpected archive
+    [[ -d "$stage" && ! -L "$stage" ]] || die "invalid_stage path=$stage"
+    cd -- "$stage"
+    [[ -f manifest.json && ! -L manifest.json ]] || die "invalid_stage_manifest path=$stage"
+    layout="$(jq -ers --arg name "${stage##*/}" --arg instance "$INSTANCE_NAME" --arg driver "$DRIVER" '
+        select(length == 1) | .[0] |
+        select(.backup_name + ".ready" == $name and (.backup_name | test("^[A-Za-z0-9][A-Za-z0-9._-]*\\z"))) |
+        select(.created_epoch | type == "number" and . >= 0 and . <= 999999999999999 and . == floor) |
+        select(.schema != 2 or (.created_epoch > 0 and .driver == $driver and .instance == $instance and (.node | type == "string" and length > 0))) |
+        select((.instance // $instance) == $instance and (.driver // $driver) == $driver) |
+        .artifact.layout // "files"' manifest.json)" || die "invalid_stage_manifest path=$stage"
+    case "$layout" in
+        files)
+            [[ -d payload && ! -L payload && -s checksums.sha256 && -f checksums.sha256 && ! -L checksums.sha256 ]] || \
+                die "invalid files stage: $stage"
+            unexpected="$(find . -mindepth 1 -maxdepth 1 ! -name payload ! -name manifest.json ! -name checksums.sha256 -print -quit)"
+            [[ -z "$unexpected" ]] || die "unexpected_stage_contents path=$stage"
+            unexpected="$(find payload ! -type d ! -type f -print -quit)"
+            [[ -z "$unexpected" ]] || die "unsupported payload entry"
+            expected="$(LC_ALL=C sort checksums.sha256 | sha256sum)"
+            actual="$(find payload -type f -print0 | xargs -0 -r sha256sum | LC_ALL=C sort | sha256sum)"
+            [[ "$actual" == "$expected" ]] || die "stage_integrity_failed path=$stage"
+            ;;
+        archive)
+            archive="$(jq -er '.artifact.file' manifest.json)"
+            [[ "$archive" =~ ^backup\.(zip|tar\.(gz|xz|zst))$ && -f "$archive" && ! -L "$archive" ]] || die "invalid archive stage: $stage"
+            unexpected="$(find . -mindepth 1 -maxdepth 1 ! -name "$archive" ! -name manifest.json -print -quit)"
+            [[ -z "$unexpected" ]] || die "unexpected_stage_contents path=$stage"
+            expected="$(jq -er '.artifact.sha256' manifest.json)"
+            actual="$(sha256sum "$archive")"
+            [[ "${actual%% *}" == "$expected" ]] || die "stage_integrity_failed path=$stage"
+            ;;
+        *) die "invalid_stage_manifest path=$stage" ;;
+    esac
+)
 
 export_stage() {
     local stage="$1"
@@ -222,7 +263,13 @@ prepare_stage() {
         die "stage_payload_create_failed path=$partial/payload"
     fi
     if ! "$DRIVER_EXEC" prepare "$partial/payload" >&2; then rm -rf -- "$partial"; die "driver_prepare_failed"; fi
+    local unexpected
+    unexpected="$(find "$partial" -mindepth 1 -maxdepth 1 ! -name payload -print -quit)"
+    [[ -z "$unexpected" && -d "$partial/payload" && ! -L "$partial/payload" ]] || die "unexpected_stage_contents path=$partial"
+    unexpected="$(find "$partial/payload" ! -type d ! -type f -print -quit)"
+    [[ -z "$unexpected" ]] || die "unsupported payload entry"
     (cd "$partial" && find payload -type f -print0 | sort -z | xargs -0 -r sha256sum > checksums.sha256)
+    [[ -s "$partial/checksums.sha256" ]] || { rm -rf -- "$partial"; die "empty backup payload"; }
     if ! bundle_stage "$partial"; then
         rm -rf -- "$partial"
         die "archive_create_failed format=$BACKUP_ARCHIVE_FORMAT"
@@ -247,9 +294,10 @@ prepare_stage() {
 
 run_locked() {
     local stage
-    stage="$(ready_stage || true)"
+    stage="$(ready_stage)" || die "stage_scan_failed"
     if [[ -n "$stage" ]]; then
         log "level=warning action=export_resume stage=$stage"
+        verify_ready_stage "$stage"
         export_stage "$stage"; "$EXPORTER_EXEC" retain; return
     fi
     if [[ "${FORCE_BACKUP:-0}" != 1 ]] && is_fresh; then log "level=info result=skipped reason=fresh_backup_exists"; return; fi
@@ -264,9 +312,20 @@ run_locked() {
 }
 
 run_instance() {
-    local instance="$1" option="${2:-}"
+    local instance="$1" option="${2:-}" request="${BACKMASTER_LOCK_REQUEST:-}"
     load_instance "$instance"; require_core_commands
-    case "$option" in --force) FORCE_BACKUP=1; export FORCE_BACKUP;; --locked) run_locked; return;; "") ;; *) die "unknown_argument argument=$option";; esac
+    case "$option" in
+        --force) FORCE_BACKUP=1; export FORCE_BACKUP ;;
+        --locked)
+            [[ "$request" == "$instance:$CONSUL_LOCK_KEY" ]] || die "missing or changed Consul lock request"
+            unset BACKMASTER_LOCK_REQUEST
+            run_locked
+            return
+            ;;
+        "") ;;
+        *) die "unknown_argument argument=$option" ;;
+    esac
+    export BACKMASTER_LOCK_REQUEST="$instance:$CONSUL_LOCK_KEY"
     log "level=info action=lock_acquire key=$CONSUL_LOCK_KEY"
     exec consul lock -child-exit-code -shell=false -timeout="$CONSUL_LOCK_TIMEOUT" \
         -name="backmaster-${INSTANCE_NAME}-${NODE_NAME}" "$CONSUL_LOCK_KEY" \
@@ -275,8 +334,17 @@ run_instance() {
 
 main() {
     local command="${1:-}" instance="${2:-}"
+    # Validate fixed-arity commands before loading configuration. Only
+    # plugin pass-through accepts an arbitrary list of trailing arguments.
     case "$command" in
-        run) [[ -n "$instance" ]] || { usage; exit 64; }; run_instance "$instance" "${3:-}" ;;
+        run)
+            [[ -n "$instance" && ( $# == 2 || ( $# == 3 && -n "$3" ) ) ]] || { usage; exit 64; }
+            ;;
+        health|connectivity) [[ $# == 2 && -n "$instance" ]] || { usage; exit 64; } ;;
+        -h|--help|--version) [[ $# == 1 ]] || { usage; exit 64; } ;;
+    esac
+    case "$command" in
+        run) run_instance "$instance" "${3:-}" ;;
         health) load_instance "$instance"; "$DRIVER_EXEC" healthcheck; "$EXPORTER_EXEC" healthcheck ;;
         connectivity) load_instance "$instance"; "$DRIVER_EXEC" connectivitycheck; "$EXPORTER_EXEC" connectivitycheck ;;
         driver|exporter)

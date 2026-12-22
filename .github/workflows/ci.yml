@@ -1,26 +1,160 @@
 name: CI
-
 on:
   push:
   pull_request:
   workflow_dispatch:
   workflow_call:
+  schedule:
+    - cron: '21 2 * * *'
 
 permissions:
   contents: read
 
 jobs:
-  shell:
-    runs-on: ubuntu-latest
+  checks:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [lint, coverage, race, test-contract, test-integration, test-recovery, test-packaging, test-e2e]
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y shellcheck
-      - run: shellcheck bin/* drivers/*/driver exporters/*/exporter packaging/*.sh tests/*.bash
-      - run: bash -n bin/* drivers/*/driver exporters/*/exporter packaging/*.sh tests/*.bash
-      - run: bash tests/naming.bash
-      - run: bash tests/staging.bash
-      - run: bash tests/archive-formats.bash
-      - run: bash tests/postgres-driver.bash
-      - run: bash tests/rclone-exporter.bash
-      - run: bash tests/azcopy-exporter.bash
-      - run: bash tests/debian-packages.bash
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck jq zip unzip zstd xz-utils
+      - if: matrix.check == 'test-e2e' || matrix.check == 'test-integration'
+        run: |
+          bash tests/infrastructure/install-consul.bash
+          sudo apt-get install -y postgresql postgresql-client libpq-dev rclone
+      - name: Run tests
+        env:
+          CHECK: ${{ matrix.check }}
+        run: |
+          mkdir -p dist
+          exec > >(tee dist/check.log) 2>&1
+          case "$CHECK" in
+            race) go test -race ./... ;;
+            test-e2e)
+              make test-e2e
+              make test-e2e CORE="$PWD/bin/backmaster" OTHER="$PWD/dist/backmaster-go"
+              ;;
+            test-packaging)
+              make test-packaging
+              CORE_DEFAULT=go make test-packaging
+              ;;
+            *) make "$CHECK" ;;
+          esac
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.check }}-results
+          path: |
+            dist/check.log
+            dist/cover.out
+            dist/coverage.html
+  architecture:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        arch: [amd64, arm64, armhf]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: docker/setup-qemu-action@v3
+        if: matrix.arch != 'amd64'
+        with:
+          platforms: arm,arm64
+      - name: Run the packaged CLI and executable contracts
+        env:
+          ARCH: ${{ matrix.arch }}
+          CORE_DEFAULT: go
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y jq zip unzip zstd xz-utils
+          VERSION=0.1.0-ci ./packaging/build-deb.sh
+          dpkg-deb -x dist/backmaster-core_*_"$ARCH".deb dist/root
+          export BACKMASTER_BIN="$PWD/dist/root/usr/bin/backmaster"
+          test "$("$BACKMASTER_BIN" --version)" = 'backmaster 0.1.0-ci'
+          bash tests/contract/run.bash
+          bash tests/recovery/run.bash
+          bash tests/archive-formats.bash
+  lifecycle:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: bash tests/packaging/lifecycle.bash
+  qualification:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - if: hashFiles('drivers/mongodb/driver') != ''
+        run: bash tests/infrastructure/install-mongodb.bash
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-client libpq-dev rclone jq zip unzip zstd xz-utils
+          bash tests/infrastructure/install-consul.bash
+          make test-fuzz FUZZTIME=30s
+          make build VERSION="$GITHUB_SHA"
+          bash tests/qualification.bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rclone-qualification
+          path: dist/qualification-rclone.txt
+          if-no-files-found: error
+  live-azure:
+    needs: qualification
+    runs-on: ubuntu-24.04
+    environment: backmaster-qualification
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - if: hashFiles('drivers/mongodb/driver') != ''
+        run: bash tests/infrastructure/install-mongodb.bash
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-client libpq-dev jq zip unzip zstd xz-utils
+          bash tests/infrastructure/install-consul.bash
+          curl -fsSL https://aka.ms/downloadazcopy-v10-linux | tar -xz --strip-components=1 --wildcards '*/azcopy'
+          sudo install -m755 azcopy /usr/local/bin/azcopy
+          make build VERSION="$GITHUB_SHA"
+      - name: Backup and restore through Azure Blob
+        env:
+          E2E_EXPORTER: azcopy
+          E2E_FULL: 1
+          E2E_AZURE_CONTAINER: ${{ secrets.E2E_AZURE_CONTAINER }}
+          E2E_AZURE_SAS: ${{ secrets.E2E_AZURE_SAS }}
+        run: |
+          : "${E2E_AZURE_CONTAINER:?protected qualification container required}"
+          : "${E2E_AZURE_SAS:?protected qualification SAS required}"
+          bash tests/qualification.bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: azcopy-qualification
+          path: dist/qualification-azcopy.txt
+          if-no-files-found: error

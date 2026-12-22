@@ -1,0 +1,6 @@
+--- FAIL: TestAssignments (0.00s)
+    config_test.go:23: accepted "A=$OTHER"
+    config_test.go:23: accepted "A=\"$(id)\""
+FAIL
+FAIL	github.com/Nodsoft/Backmaster/internal/config	0.042s
+FAIL

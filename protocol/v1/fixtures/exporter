@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+tmp=$(dirname "$EXPORTER_CONFIG")
+printf 'exporter %s\n' "$1" >>"$tmp/calls"
+case $1 in
+    latest-epoch)
+        [[ $# == 1 ]] || exit 64
+        [[ ! -e $tmp/lookup-fail ]] || exit 4
+        [[ -s $tmp/epoch ]] || exit 3
+        cat "$tmp/epoch"
+        ;;
+    next-serial)
+        [[ $# == 2 && $2 =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || exit 64
+        echo 7
+        ;;
+    publish)
+        [[ $# == 2 && $2 == "$BACKMASTER_STATE_DIRECTORY/$BACKUP_NAME.ready" ]]
+        [[ $(jq -er .backup_name "$2/manifest.json") == "$BACKUP_NAME" ]]
+        [[ ! -e $tmp/before-upload ]] || exit 1
+        mkdir -p "$tmp/remote"
+        for file in "$2"/*; do
+            [[ $file == "$2/manifest.json" ]] || cp -a "$file" "$tmp/remote/"
+        done
+        if [[ -f $tmp/interrupt ]]; then
+            mkfifo "$tmp/block"
+            touch "$tmp/publishing"
+            # Never write a manifest in the interrupted invocation, even if a
+            # broken core forgets to stop the publishing process.
+            read -rt 15 <>"$tmp/block" || :
+            exit 1
+        fi
+        [[ ! -e $tmp/after-upload ]] || exit 1
+        cp "$2/manifest.json" "$tmp/remote/"
+        jq -er .created_epoch "$tmp/remote/manifest.json" >"$tmp/epoch"
+        [[ ! -e $tmp/after-commit ]] || exit 1
+        ;;
+    retain)
+        [[ $# == 1 && -e $tmp/remote/manifest.json ]]
+        [[ ! -e $BACKMASTER_STATE_DIRECTORY/$BACKUP_NAME.ready && ! -e $tmp/retain-fail ]]
+        ;;
+    connectivitycheck|healthcheck) [[ $# == 1 ]] ;;
+    *) exit 64 ;;
+esac

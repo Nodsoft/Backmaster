@@ -1,0 +1,5 @@
+--- FAIL: TestClient (0.01s)
+    plugin_test.go:57: false latest-epoch_failed: exit status 3
+FAIL
+FAIL	github.com/Nodsoft/Backmaster/internal/plugin	1.171s
+FAIL

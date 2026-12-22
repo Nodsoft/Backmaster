@@ -1,0 +1,14 @@
+*.bash text eol=lf
+*.sh text eol=lf
+*.go text eol=lf
+*.txt text eol=lf
+*.tsv text eol=lf
+*.awk text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+Dockerfile text eol=lf
+Makefile text eol=lf
+bin/backmaster text eol=lf
+drivers/*/driver text eol=lf
+exporters/*/exporter text eol=lf
+protocol/v1/fixtures/* text eol=lf
