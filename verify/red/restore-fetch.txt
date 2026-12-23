@@ -1,0 +1,4 @@
+--- FAIL: TestClient (0.00s)
+FAIL
+FAIL	github.com/Nodsoft/Backmaster/internal/plugin	1.161s
+FAIL

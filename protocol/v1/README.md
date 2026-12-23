@@ -70,6 +70,30 @@ commit or discard the pending stage. Plugins should respond to TERM and INT
 and stop their subprocesses. Bash pass-through replaces the core process.
 The Go runner also bounds shutdown of supervised process groups.
 
+## Optional restore extension (Go)
+
+| Executable | Invocation | Contract |
+| --- | --- | --- |
+| Exporter | `latest-backup` | Print one decimal epoch, a tab, the name and an optional newline. Exit 3 on an empty catalogue. |
+| Exporter | `fetch NAME STAGE_DIR` | Retrieve the committed stage into the supplied empty directory, preserving relative paths. |
+| Driver | `restore-plan PAYLOAD_DIR [ARGS...]` | Validate the proposed operation and describe its effects. Never mutate the target. |
+| Driver | `restore PAYLOAD_DIR [ARGS...]` | Apply the verified payload according to the resolved policies. |
+| Driver | `restore-check PAYLOAD_DIR [ARGS...]` | Validate the result and finish cleanup. |
+
+These are separate supervised processes. Unknown verbs must fail. The core
+stops on the first failure and stops after planning on a dry run. Arguments
+after the CLI separator are passed to each driver phase unchanged. Treat the
+payload as read-only. Write private inter-phase data in `RESTORE_WORKSPACE`.
+The driver receives `RESTORE_MANIFEST` (absolute file path), `BACKUP_NAME`,
+`RESTORE_SOURCE_INSTANCE`, target `INSTANCE_NAME`, `RESTORE_DRY_RUN` (true or
+false) and `RESTORE_CONFLICT_POLICY` (reject or replace). Never take replacement
+permission from a backup. Route diagnostics through stderr without secrets.
+
+The exporter runs under the source identity. The selected name and epoch must
+match the retrieved manifest. A local restore bypasses the exporter. Both
+paths require matching source instance and driver, regardless of producer node.
+The core never invokes publish, retain or a backup retry during recovery.
+
 ## Storage and recovery
 
 The core creates a private hidden partial directory below the instance state

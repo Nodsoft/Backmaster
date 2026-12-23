@@ -4,6 +4,12 @@ import "errors"
 
 const Usage = `Usage:
   backmaster run INSTANCE [--force]
+  backmaster restore INSTANCE (NAME | --latest | --local DIR) [--remote]
+      [--target INSTANCE | --target-config ABSOLUTE_FILE]
+      [--offline | --lock-mode consul|offline] [--overwrite | --conflict reject|replace]
+      [--dry-run] [--keep-stage | --no-keep-stage] [-- DRIVER_OPTIONS...]
+      Preview with --dry-run. Replacement can modify cluster-wide roles and tablespaces.
+      Offline restores require a local backup and all other writers stopped.
   backmaster health INSTANCE
   backmaster connectivity INSTANCE
   backmaster driver INSTANCE VERB [ARG...]
@@ -15,6 +21,7 @@ const Usage = `Usage:
 var ErrUsage = errors.New("invalid usage")
 
 type Request struct {
+	Restore           Restore
 	Command, Instance string
 	Args              []string
 	Force, Locked     bool
@@ -30,6 +37,12 @@ func Parse(args []string) (Request, error) {
 		r.Instance = args[1]
 	}
 	switch r.Command {
+	case "restore":
+		if r.Instance == "" {
+			return r, ErrUsage
+		}
+		err := parseRestore(&r, args[2:])
+		return r, err
 	case "-h", "--help", "--version":
 		if len(args) != 1 {
 			return r, ErrUsage

@@ -12,6 +12,7 @@ export BACKMASTER_BIN := $(CORE)
 
 build:
 	mkdir -p dist
+	CGO_ENABLED=0 go build -trimpath -o dist/postgres-restore ./cmd/postgres-restore
 	CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$(VERSION)" -o $(GO_CORE) ./cmd/backmaster
 
 lint:

@@ -1,6 +1,8 @@
 services:
   qualification:
-    build: .
+    build:
+      context: ../..
+      dockerfile: tests/infrastructure/Dockerfile
     network_mode: none
     volumes:
       - ../..:/src:ro

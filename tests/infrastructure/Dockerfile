@@ -5,7 +5,9 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     postgresql postgresql-client libpq-dev jq rclone shellcheck unzip zip xz-utils zstd \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 10001 tester
-COPY suite.bash /usr/local/bin/suite.bash
+COPY tests/infrastructure/suite.bash /usr/local/bin/suite.bash
+COPY go.mod go.sum /tmp/modules/
 USER tester
 WORKDIR /home/tester
+RUN cd /tmp/modules && go mod download
 ENTRYPOINT ["bash", "/usr/local/bin/suite.bash"]

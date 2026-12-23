@@ -164,6 +164,19 @@ manifest_epoch() {
     ' "$file" || die "invalid manifest name or creation epoch: $name"
 }
 
+fetch() {
+    local name="$1" dir="$2" url base query=""
+    validate_backup_name "$name"
+    [[ -d "$dir" && ! -L "$dir" && -z "$(find "$dir" -mindepth 1 -print -quit)" ]] || die 'expected empty destination'
+    url="$(object_url "basebackups/$name")"
+    base="${url%%\?*}"
+    if [[ "$url" == *\?* ]]; then query="?${url#*\?}"; fi
+    azcopy copy "$base/*$query" "$dir/" --from-to=BlobLocal --recursive=true \
+        --overwrite=false --check-length=true --output-level=essential --log-level=ERROR </dev/null || \
+        die 'backup download failed, check access and rehydrate archived blobs'
+    [[ -s "$dir/manifest.json" ]] || die 'missing commit marker, check archive tier'
+}
+
 latest_epoch() (
     local rows names epoch name temporary actual
     rows="$(catalogue_rows)" || exit 1
@@ -181,6 +194,7 @@ latest_epoch() (
     download_manifest "catalogue/$epoch/$name.json" "$temporary/manifest.json" || exit 1
     actual="$(manifest_epoch "$temporary/manifest.json" "$name")" || exit 1
     [[ "$actual" == "$epoch" ]] || die "catalogue epoch mismatch: $name"
+    if [[ "${1:-}" == name ]]; then printf '%s\t%s\n' "$epoch" "$name"; exit 0; fi
     printf '%s\n' "$epoch"
 )
 
@@ -376,6 +390,8 @@ main() {
     load_config
     case "${1:-}" in
         latest-epoch) latest_epoch ;;
+        latest-backup) [[ $# == 1 ]] || exit 64; latest_epoch name ;;
+        fetch) [[ $# == 3 ]] || exit 64; fetch "$2" "$3" ;;
         next-serial) [[ $# -eq 2 ]] || exit 64; next_serial "$2" ;;
         publish) [[ $# -eq 2 ]] || exit 64; publish "$2" ;;
         catalogue-import) [[ $# -eq 2 ]] || exit 64; catalogue_import "$2" ;;

@@ -74,7 +74,12 @@ case "$command" in
                 exit 1
             fi
             [[ -z "${TEST_MISSING_DOWNLOAD:-}" || "$key" != "$TEST_MISSING_DOWNLOAD" ]] || exit 0
-            cp "$TEST_REMOTE/$key" "$destination"
+            if [[ "$key" == */\* ]]; then
+                [[ "$*" == *--recursive=true* ]]
+                cp -R "$TEST_REMOTE/${key%/\*}/." "$destination/"
+            else
+                cp "$TEST_REMOTE/$key" "$destination"
+            fi
         else
             key="$(key_from_url "$destination")"
             if [[ -n "${TEST_UPLOAD_FAILURE:-}" && "$key" == $TEST_UPLOAD_FAILURE ]]; then
@@ -182,6 +187,10 @@ grep '/payload/space%20name?sig=test' "$temporary/log" >/dev/null || {
     echo "latest epoch mismatch" >&2
     exit 1
 }
+[[ "$(run_exporter latest-backup)" == $'1785683663\t2026-08-02-006-axon' ]]
+mkdir "$temporary/fetched"
+run_exporter fetch 2026-08-02-006-axon "$temporary/fetched"
+cmp "$temporary/stage/manifest.json" "$temporary/fetched/manifest.json"
 [[ "$(run_exporter next-serial 2026-08-02)" == 7 ]] || {
     echo "serial mismatch" >&2
     exit 1

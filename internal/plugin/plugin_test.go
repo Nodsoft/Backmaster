@@ -32,11 +32,19 @@ func TestClient(t *testing.T) {
  echo TOKEN=hidden >&2
  case $1 in
  latest-epoch) echo 123;;
+ latest-backup) printf '123\texample\n';;
+ restore|fetch) test "$BACKUP_NAME" = example;;
  next-serial) echo 7;;
  prepare|publish|retain) test "$BACKUP_NAME" = example;;
  healthcheck) echo https://example.com/?sig=hidden; exit 0;;
  *) exit 2;;
  esac`)
+	if name, epoch, e := c.LatestBackup(ctx); name != "example" || epoch != 123 || e != nil {
+		t.Fatal(name, epoch, e)
+	}
+	if c.Fetch(ctx, "example", "dir") != nil || c.Recover(ctx, "restore", "example", "dir", nil) != nil {
+		t.Fatal("restore client")
+	}
 	if n, ok, e := c.Latest(ctx); n != 123 || !ok || e != nil {
 		t.Fatal(n, e)
 	}

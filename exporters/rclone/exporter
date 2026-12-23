@@ -74,6 +74,21 @@ manifest_rows() {
     done <<<"$names"
 }
 
+latest_backup() {
+    local rows
+    rows="$(manifest_rows | LC_ALL=C sort -k1,1nr -k2,2)" || return 1
+    [[ -n "$rows" ]] || exit 3
+    printf '%s\n' "${rows%%$'\n'*}"
+}
+
+fetch() {
+    local name="$1" dir="$2"
+    [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && -d "$dir" && ! -L "$dir" ]] || die 'invalid fetch arguments'
+    [[ -z "$(find "$dir" -mindepth 1 -print -quit)" ]] || die 'destination is not empty'
+    rclone copy "$RCLONE_DESTINATION/basebackups/$name" "$dir"
+    [[ -s "$dir/manifest.json" ]] || die 'missing commit marker'
+}
+
 latest_epoch() {
     local latest
     latest="$(manifest_rows | cut -f1 | sort -n | tail -1)" || return 1
@@ -169,6 +184,8 @@ main() {
     load_config
     case "${1:-}" in
         latest-epoch) latest_epoch ;;
+        latest-backup) [[ $# == 1 ]] || exit 64; latest_backup ;;
+        fetch) [[ $# == 3 ]] || exit 64; fetch "$2" "$3" ;;
         next-serial) [[ $# -eq 2 ]] || exit 64; next_serial "$2" ;;
         publish) [[ $# -eq 2 ]] || exit 64; publish "$2" ;;
         retain) retain ;;

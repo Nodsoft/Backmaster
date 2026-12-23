@@ -189,6 +189,40 @@ through `psql`. SHA-256 naming prevents database names from appearing in object
 paths. The core adds `checksums.sha256` and `manifest.json` outside `payload/`
 after the driver succeeds.
 
+## Restore policy
+
+The Go core calls the packaged `postgres-restore` helper through the driver.
+Install matching packages. Source checkouts need `make build`. The target
+uses the driver's libpq settings, including `PGPASSFILE`. Configure each
+setting below with the prefix `PG_RESTORE_`. CLI arguments follow `--`.
+
+| Setting | Driver flag | Behavior |
+| --- | --- | --- |
+| `MODE` | `--mode` | `auto` detects the payload, `logical` or `physical` requires that mode |
+| `DATABASES` | `--databases` | Comma-separated exact names, all by default |
+| `DATABASE_POLICY` | `--database-policy` | `reject`, `skip`, `replace`. Inherits core conflict policy |
+| `GLOBALS` | `--globals` | `reconcile` by default, `restore` requires fresh objects, `skip` uses existing globals |
+| `ROLES` | `--roles` | `preserve` skips roles, `create` adds missing roles, `merge` applies supplied changes, `mirror` also resets settings and memberships (default) |
+| `TABLESPACES` | `--tablespaces` | `preserve`, `create`, `reconcile` at existing paths or `relocate` to requested paths (default) |
+| `TABLESPACE_MAP` | `--tablespace-map` | JSON object mapping original absolute paths to target paths. Defaults to original paths |
+| `SHARED_TABLESPACES` | `--shared-tablespaces` | `preserve` keeps existing data under a rollback name, `reject` blocks moves of occupied tablespaces |
+| `PGDATA` | `--pgdata` | Required absolute physical destination |
+| `STARTUP` | `--startup` | `manual` only |
+| `ROLLBACK` | `--rollback` | `keep` by default. Logical `discard` drops displaced databases after checks |
+| `CONNECTIONS` | `--connections` | `reject` by default, `terminate` disconnects target database clients during promotion |
+
+Existing objects require replacement authorization for mutation. Database
+selection does not filter globals. Use `--globals=skip` when restoring only
+data into a prepared cluster. Unsupported SQL or policies, including automatic
+startup and migration of unrelated data, fail explicitly. Only use trusted
+dumps. The driver executes SQL with the target account's privileges.
+
+New logical indexes also record owner, encoding, locale, connection limit,
+default tablespace, database privileges and database settings.
+Earlier backups cannot reconstruct missing metadata. An existing
+owner is reused where possible, otherwise the connecting user owns the new
+database. Check database grants independently for older dumps.
+
 ## 1. Prepare PostgreSQL
 
 The backup role must be able to connect to PostgreSQL. Physical mode requires

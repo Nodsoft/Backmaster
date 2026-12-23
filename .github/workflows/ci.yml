@@ -83,6 +83,11 @@ jobs:
           sudo apt-get install -y jq zip unzip zstd xz-utils
           VERSION=0.1.0-ci ./packaging/build-deb.sh
           dpkg-deb -x dist/backmaster-core_*_"$ARCH".deb dist/root
+          dpkg-deb -x dist/backmaster-driver-postgres_*_"$ARCH".deb dist/root
+          helper=dist/root/usr/lib/backmaster/drivers/postgres/postgres-restore
+          test -x "$helper"
+          output=$("$helper" restore-plan /invalid --help 2>&1 || true)
+          grep -q 'Usage of postgres restore' <<<"$output"
           export BACKMASTER_BIN="$PWD/dist/root/usr/bin/backmaster"
           test "$("$BACKMASTER_BIN" --version)" = 'backmaster 0.1.0-ci'
           bash tests/contract/run.bash

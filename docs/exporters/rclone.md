@@ -167,6 +167,10 @@ or WAL earlier than Backmaster expects.
 
 ## Validation and recovery
 
+`latest-backup` selects the newest committed manifest. `fetch NAME STAGE_DIR`
+uses rclone copy into a new empty directory. Use the Go restore command
+to perform integrity verification before applying downloaded data.
+
 Before enabling a timer:
 
 1. Run connectivity as the service identity.

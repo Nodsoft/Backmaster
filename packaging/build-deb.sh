@@ -37,7 +37,7 @@ readonly META_PACKAGE="backmaster"
 package_root() { printf '%s/%s\n' "$BUILD_ROOT" "$1"; }
 
 package_arch() {
-    if [[ $1 == "$CORE_PACKAGE" ]]; then printf '%s' "$ARCH"; else printf all; fi
+    if [[ $1 == "$CORE_PACKAGE" || $1 == "$DRIVER_PACKAGE" ]]; then printf '%s' "$ARCH"; else printf all; fi
 }
 
 write_control() {
@@ -186,6 +186,11 @@ install -d -m 0755 \
     "$driver_root/usr/share/doc/$DRIVER_PACKAGE/examples/deploy"
 install -m 0755 "$ROOT/drivers/postgres/driver" \
     "$driver_root/usr/lib/backmaster/drivers/postgres/driver"
+(
+    cd "$ROOT"
+    GOOS=linux CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" \
+        -o "$driver_root/usr/lib/backmaster/drivers/postgres/postgres-restore" ./cmd/postgres-restore
+)
 install -m 0644 "$ROOT/docs/guides/postgres-restore.md" \
     "$driver_root/usr/share/doc/$DRIVER_PACKAGE/guides/postgres-restore.md"
 install -m 0644 "$ROOT/docs/drivers/postgresql.md" \

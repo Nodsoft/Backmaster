@@ -18,6 +18,11 @@ than duplicating their option tables.
 
 ## Contract
 
+For Go recovery implement `latest-backup` (epoch, tab, name) and
+`fetch NAME STAGE_DIR` (one committed backup in an empty directory).
+Break equal epochs by ascending bytewise name. Fail on incomplete listings.
+Extraction and checksum verification belong to the core.
+
 <!-- markdownlint-disable MD013 -->
 | Command | Contract |
 | --- | --- |

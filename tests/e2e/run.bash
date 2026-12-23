@@ -59,7 +59,9 @@ start_consul "$tmp"
 start_pg() {
     local data=$1 port=$2
     # No TCP and only a private Unix socket, including during physical recovery.
-    pg_ctl -w -t 45 -D "$data" -l "$data.log" -o "-h '' -k $tmp -p $port -F" start \
+    # Keep shared-memory files inside this disposable cluster (also works
+    # when the test user's POSIX IPC objects are reaped between sessions).
+    pg_ctl -w -t 45 -D "$data" -l "$data.log" -o "-h '' -k $tmp -p $port -F -c dynamic_shared_memory_type=mmap" start \
         >/dev/null || { tail -50 "$data.log" >&2; return 1; }
 }
 sql() { psql -X -v ON_ERROR_STOP=1 -Atq "$@"; }
@@ -67,7 +69,11 @@ initdb -D "$tmp/source" -U "$PGUSER" -A trust --no-sync >/dev/null
 start_pg "$tmp/source" "$PGPORT"
 sql <<'SQL'
 CREATE ROLE owner_test;
-CREATE DATABASE application OWNER owner_test;
+CREATE DATABASE application TEMPLATE template0 OWNER owner_test LC_COLLATE 'C' LC_CTYPE 'C';
+REVOKE ALL ON DATABASE application FROM PUBLIC, owner_test;
+ALTER DATABASE application SET work_mem TO '12MB';
+ALTER DATABASE application CONNECTION LIMIT 5;
+ALTER ROLE source_admin IN DATABASE application SET search_path TO public, pg_catalog;
 CREATE DATABASE excluded;
 \connect application
 CREATE TABLE widgets(id integer PRIMARY KEY, label text);
@@ -143,28 +149,49 @@ fetch_backup() {
 }
 
 restore_logical() {
-    local target=$1 payload=$2 dump=$3 file
+    local target=$1 name=$2 old
     initdb -D "$target" -U target_admin -A trust --no-sync >/dev/null
     start_pg "$target" 5434
-    gzip -dc "$payload/globals.sql.gz" | sql -U target_admin -p 5434
-    sql -U target_admin -p 5434 -c 'CREATE DATABASE application OWNER owner_test'
-    file=$(jq -er --arg dump "$dump" 'select(.dump_format==$dump and
-        (.databases | length)==1 and .databases[0].database=="application") | .databases[0].file' \
-        "$payload/databases.json")
-    if [[ $dump == custom ]]; then
-        pg_restore --exit-on-error -p 5434 -d application "$payload/$file"
-    else
-        sql -p 5434 -d application -f "$payload/$file"
+    printf 'PGHOST=%s\nPGPORT=5434\nPGUSER=target_admin\n' "$tmp" >"$tmp/target.env"
+    if [[ $target == *custom-files ]]; then
+        mkdir "$tmp/old-ts" "$tmp/new-ts"
+        printf "PG_RESTORE_TABLESPACE_MAP='{\"%s/source-ts\":\"%s/old-ts\"}'\n" "$tmp" "$tmp" >>"$tmp/target.env"
     fi
+    "$restore" restore test "$name" --target-config "$tmp/target.env"
     [[ $(sql -p 5434 -c "SELECT count(*) FROM pg_database WHERE datname='excluded'") == 0 ]]
+    if [[ $target == *custom-files ]]; then
+        sql -p 5434 -d application <<'SQL'
+UPDATE widgets SET label='changed';
+CREATE ROLE unrelated;
+GRANT unrelated TO owner_test;
+ALTER ROLE owner_test SET work_mem = '8MB';
+SQL
+        sql -p 5434 -c 'CREATE DATABASE unrelated'
+        sql -p 5434 -d unrelated -c 'CREATE TABLE untouched TABLESPACE app_ts AS SELECT 42 AS n'
+        sed -i 's|/old-ts|/new-ts|' "$tmp/target.env"
+        if "$restore" restore test --offline --local "$dest" --target-config "$tmp/target.env"; then
+            echo 'overwrote a database without permission' >&2
+            return 1
+        fi
+        "$restore" restore test --latest --target-config "$tmp/target.env" --overwrite --dry-run
+        [[ $(sql -p 5434 -d application -c 'SELECT label FROM widgets') == changed ]]
+        "$restore" restore test --latest --target-config "$tmp/target.env" --overwrite
+        [[ $(sql -p 5434 -c "SELECT count(*) FROM pg_database WHERE datname LIKE 'bm_old_%'") == 1 ]]
+        [[ $(sql -p 5434 -c "SELECT pg_has_role('owner_test','unrelated','MEMBER')") == f ]]
+        [[ $(sql -p 5434 -c "SELECT rolconfig IS NULL FROM pg_roles WHERE rolname='owner_test'") == t ]]
+        old=$(sql -p 5434 -c "SELECT datname FROM pg_database WHERE datname LIKE 'bm_old_%'")
+        [[ $(sql -p 5434 -d "$old" -c 'SELECT label FROM widgets') == changed ]]
+        [[ $(sql -p 5434 -d unrelated -c 'SELECT n FROM untouched') == 42 ]]
+        [[ $(sql -p 5434 -d application -c "SELECT pg_tablespace_location(reltablespace) FROM pg_class WHERE relname='widgets'") == "$tmp/new-ts" ]]
+        "$restore" restore test --offline --local "$dest" --target-config "$tmp/target.env" --overwrite -- --globals=skip
+        sql -d application -c 'ALTER TABLE widgets SET TABLESPACE pg_default'
+        sql -c 'DROP TABLESPACE app_ts'
+    fi
 }
 
 restore_physical() {
-    local target=$1 payload=$2 wal
-    mkdir -m700 "$target"
-    tar -xf "$payload/base.tar.gz" -C "$target"
-    mkdir -p "$target/pg_wal"
-    tar -xf "$payload/pg_wal.tar.gz" -C "$target/pg_wal"
+    local target=$1 name=$2 wal
+    "$restore" restore test "$name" -- --pgdata="$target"
     # Archive a segment with transactions on both sides of the named target.
     sql -d application -c "INSERT INTO widgets VALUES (2,'before')"
     sql -c "SELECT pg_create_restore_point('backmaster_verified')"
@@ -240,6 +267,11 @@ drill() {
     target="$tmp/target-$dump-$layout"
     dest="$tmp/download-$dump-$layout"
     write_config "$mode" "$dump" "$layout"
+    if [[ $target == *custom-files ]]; then
+        mkdir "$tmp/source-ts"
+        sql -c "CREATE TABLESPACE app_ts OWNER owner_test LOCATION '$tmp/source-ts'"
+        sql -d application -c 'ALTER TABLE widgets SET TABLESPACE app_ts'
+    fi
     "$core" connectivity test
     touch "$tmp/published"
     if [[ $exporter == rclone && -n ${OTHER_BIN:-} && $dump == custom && $layout == files ]]; then
@@ -253,15 +285,29 @@ drill() {
     sed -i 's/NODE_NAME=preferred/NODE_NAME=fallback/' "$tmp/config/instances.d/test.env"
     "$core" run test >"$tmp/fallback.log"
     grep -q 'result=skipped reason=fresh_backup_exists' "$tmp/fallback.log"
-    fetch_backup "$name" "$dest" "$layout"
+    local restore=${RESTORE_BIN:-$ROOT/dist/backmaster-go}
+    if [[ $mode == logical && $dump == custom && $layout == files ]]; then
+        fetch_backup "$name" "$dest" "$layout"
+    fi
     if [[ $mode == logical ]]; then
-        restore_logical "$target" "$dest/payload" "$dump"
+        restore_logical "$target" "$name"
     else
-        restore_physical "$target" "$dest/payload"
+        restore_physical "$target" "$name"
         expected=original,before
     fi
     [[ $(sql -p 5434 -d application -c "SELECT string_agg(label, ',' ORDER BY id) FROM widgets") == "$expected" ]]
     [[ $(sql -p 5434 -d application -c "SELECT tableowner FROM pg_tables WHERE tablename='widgets'") == owner_test ]]
+    [[ $(sql -p 5434 -d application -c 'SHOW work_mem') == 12MB ]]
+    [[ $(sql -p 5434 -d application -c 'SHOW search_path') == 'public, pg_catalog' ]]
+    [[ $(sql -p 5434 -c "SELECT datcollate FROM pg_database WHERE datname='application'") == C ]]
+    [[ $(sql -p 5434 -c "SELECT datconnlimit FROM pg_database WHERE datname='application'") == 5 ]]
+    local acl expected_acl
+    expected_acl=$(sql -c "SELECT coalesce(datacl::text, 'DEFAULT') FROM pg_database WHERE datname='application'")
+    acl=$(sql -p 5434 -c "SELECT coalesce(datacl::text, 'DEFAULT') FROM pg_database WHERE datname='application'")
+    [[ $expected_acl == '{}' && $acl == "$expected_acl" ]] || {
+        echo "Unexpected application ACL on source ($expected_acl) or destination ($acl)" >&2
+        return 1
+    }
     pg_ctl -w -D "$target" -m fast stop >/dev/null
     echo "Restored $name ($exporter $mode $dump $layout)"
 }

@@ -14,6 +14,50 @@ custom or plain SQL dump per selected database. It supports selective restore an
 major-version migration subject to PostgreSQL compatibility, but not PITR or a
 byte-for-byte Patroni member rebuild.
 
+## Restore with the Go command
+
+Run as the PostgreSQL service user. Use matching driver and exporter packages.
+For logical recovery provide an initialized server and a privileged restore
+account. For physical recovery stop PostgreSQL and Patroni first, and install
+the matching server tools including `pg_verifybackup` and `pg_waldump` on PATH.
+The source instance, target driver file and backup must all be trusted.
+Checksums detect damage. They cannot authenticate the backup producer.
+
+```bash
+backmaster-go restore production-postgres --latest --target recovery-postgres --dry-run
+backmaster-go restore production-postgres 2026-12-20-001-axon --target recovery-postgres
+backmaster-go restore production-postgres --local /mnt/recovery/copy --offline \
+  --target-config /etc/backmaster/drivers/postgres/recovery.env -- --globals=skip
+backmaster-go restore production-postgres 2026-12-20-001-axon --dry-run -- \
+  --mode=physical --pgdata=/var/lib/postgresql/18/recovered
+```
+
+Preview replacements with `--overwrite --dry-run` and pin the exact backup
+name for application. Quiesce clients, take a separate copy of the current
+cluster globals and review the reported changes before removing `--dry-run`.
+Use an independent restore administrator to avoid changing your own credentials.
+Ensure enough space for downloaded, expanded, staged and displaced data.
+For tablespaces provision empty destination directories on the database
+server, owned by PostgreSQL. Pass `--tablespace-map='{"/old":"/new"}'`
+after the separator. Physical restores require fresh tablespace directories.
+
+Logical recovery imports temporary databases before renaming them together.
+It preserves displaced databases as `bm_old_*` and displaced tablespaces
+as `bm_ts_*`. Role changes and tablespace DDL can commit separately.
+Physical recovery verifies and promotes PGDATA and leaves startup to the
+operator. Perform the isolation, PITR and application checks below before
+reconnecting clients or removing rollback copies.
+
+On failure stop writers, inspect the reported private journal and compare it
+with actual database names, tablespace locations and directories. A logged
+move records intent. Confirm which moves completed before reversing them in
+reverse order. With clients disconnected, rename the replacement aside and
+rename the rollback object back. Restore saved globals where needed. Never
+delete a displaced tablespace still referenced by another database.
+
+See the [PostgreSQL driver](../drivers/postgresql.md#restore-policy) for
+options. The remaining sections describe the manual procedure and PITR.
+
 ## Recovery decisions
 
 Before touching data, record:

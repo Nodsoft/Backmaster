@@ -35,6 +35,12 @@ as completed backups because they have no committed manifest.
 
 ## Contract
 
+Drivers supporting Go recovery implement `restore-plan`, `restore` and
+`restore-check`. Each takes the verified payload directory followed by
+driver options. Check authorization and conflicts before changing the target.
+Keep recovery policy and validation in the driver. See executable protocol v1
+for environment variables and process boundaries.
+
 | Command | Contract |
 | --- | --- |
 | `prepare PAYLOAD_DIR` | Produce a self-contained backup in the empty path |

@@ -10,11 +10,15 @@ BACKMASTER_BIN="$PWD/bin/backmaster" OTHER_BIN="$PWD/dist/backmaster-go" \
     E2E_FULL=1 bash tests/e2e/run.bash
 ```
 
-The smoke drill uses a real isolated Consul dev agent, private PostgreSQL
+Run `make build` first. The drill uses the Go restore command and native
+PostgreSQL helper for both producers. Set `RESTORE_BIN` to test an installed
+Go command. The smoke drill uses a real isolated Consul dev agent, private PostgreSQL
 Unix sockets, a disposable source cluster, the PostgreSQL driver and rclone's
 local backend. It verifies connectivity, backup, exporter health, fallback
 skipping and a logical restore to a fresh cluster. The restore re-creates
-roles, checks selected databases and validates row values and ownership.
+roles, checks selected databases and validates row values, ownership, database
+settings and permissions. It verifies dry-run and overwrite behavior, rollback
+data, relocated tablespaces, unrelated data, role drift and offline recovery.
 
 - `BACKMASTER_BIN` selects the core. Bash is the default.
 - `E2E_INSTALL_ROOT` selects the root containing installed drivers and
