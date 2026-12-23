@@ -38,7 +38,8 @@ test "$(backmaster --version)" = 'backmaster 0.1.1'
 sed 's/^INSTANCE_NAME=test$/INSTANCE_NAME=migration/' "$config" >"$tmp/migration.env"
 sudo install -m644 "$tmp/migration.env" /etc/backmaster/instances.d/migration.env
 install_set go
-E2E_INSTALL_ROOT=/usr/lib/backmaster OTHER_BIN=/usr/lib/backmaster/compat/backmaster-bash bash tests/e2e/run.bash
+E2E_INSTALL_ROOT=/usr/lib/backmaster OTHER_BIN=/usr/lib/backmaster/compat/backmaster-bash \
+    RESTORE_BIN="$BACKMASTER_BIN" bash tests/e2e/run.bash
 test "$(backmaster --version)" = 'backmaster 0.1.2'
 cmp "$tmp/migration.env" /etc/backmaster/instances.d/migration.env
 # Exercise actual unit identity, filesystem sandbox and StateDirectory.
